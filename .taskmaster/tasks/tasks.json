@@ -656,7 +656,7 @@
           "7",
           "8"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -664,9 +664,10 @@
             "description": "Create a probe-registry map that maps keyword identifiers to their corresponding probe run functions for all security probes (auth, websocket, input, deps, static-review, rate-limit).",
             "dependencies": [],
             "details": "Define `probe-registry` as a static map in `src/shipshape/main.cljs` that associates keyword keys (`:auth`, `:websocket`, `:input`, `:deps`, `:static-review`, `:rate-limit`) with their corresponding probe functions from required namespaces. Ensure all probe namespaces are properly required. The registry serves as the single source of truth for available probes and enables dynamic probe selection via `--only` filtering. Validate that each referenced probe function exists and has the correct signature `(config) -> findings`.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify all probe keywords are registered. Test that each registry entry resolves to a callable function. Confirm no missing requires for probe namespaces.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T20:40:42.777Z"
           },
           {
             "id": 2,
@@ -676,9 +677,10 @@
               1
             ],
             "details": "Create `run-probes` function taking `config` and `ui-callbacks` map with `:on-status` and `:on-finding` keys. Filter probes based on `(:only config)` or default to all registered probes. Execute probes sequentially (not parallel) using `doseq` to avoid race conditions. For each probe: call `:on-status` with `:running`, invoke the probe function with try/catch, stream individual findings via `:on-finding`, update status to `:done` or `:error`. Return aggregated findings vector. Use atom for collecting findings across sequential probe runs.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test --only filters to subset of probes. Verify sequential execution order. Test error handling continues to next probe. Verify findings aggregation across all probes. Test callback invocations occur in correct order.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T20:40:42.779Z"
           },
           {
             "id": 3,
@@ -688,9 +690,10 @@
               2
             ],
             "details": "Implement `-main` function: parse CLI args via `config/parse-args`, detect headless mode from `(:headless config)` or `(not (.-isTTY js/process.stdout))`. For headless: use no-op status callback and `prn` for finding streaming, call `run-probes`, generate JSON and Markdown reports to `(:out config)` directory, exit with `(sev/max-severity->exit-code findings)`. For TUI mode: call `tui/run-dashboard` passing config and run-probes function. Ensure reports are generated before process exit. Handle empty findings case (exit 0).",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test TTY detection logic. Verify headless mode streams to stdout. Test TUI mode invokes dashboard. Verify exit codes: 0=no findings, 1=low, 2=medium, 3=high, 4=critical. Test reports written to correct output directory.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T20:40:42.781Z"
           },
           {
             "id": 4,
@@ -700,14 +703,16 @@
               3
             ],
             "details": "Add integration tests in `test/shipshape/main_test.cljs`: (1) Full run test executing all probes with mock implementations, verifying findings aggregated correctly. (2) --only filter test confirming only specified probes execute. (3) Report generation test verifying JSON and Markdown files created with correct structure. (4) Exit code tests with varying severity findings. (5) Error handling test when a probe throws, ensuring other probes still run. (6) Empty findings test returning exit 0. Mock external dependencies (file system, child processes) for reliable testing.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Run integration test suite with `cljs.test`. Verify all test scenarios pass. Test with both successful and failing probe scenarios. Validate mock isolation prevents side effects.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T20:40:42.783Z"
           }
         ],
         "complexity": 5,
         "recommendedSubtasks": 4,
-        "expansionPrompt": "Break down into: (1) probe-registry map linking category keywords to probe functions, (2) run-probes orchestrator with --only filtering, sequential execution, and finding aggregation, (3) main function with TTY detection, headless vs TUI mode branching, and exit code calculation, (4) integration testing for full probe run, filtering, and report generation. Must properly integrate all prior modules."
+        "expansionPrompt": "Break down into: (1) probe-registry map linking category keywords to probe functions, (2) run-probes orchestrator with --only filtering, sequential execution, and finding aggregation, (3) main function with TTY detection, headless vs TUI mode branching, and exit code calculation, (4) integration testing for full probe run, filtering, and report generation. Must properly integrate all prior modules.",
+        "updatedAt": "2026-05-21T20:40:42.783Z"
       },
       {
         "id": "10",
@@ -874,9 +879,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T19:58:22.024Z",
+      "lastModified": "2026-05-21T20:40:42.784Z",
       "taskCount": 11,
-      "completedCount": 8,
+      "completedCount": 9,
       "tags": [
         "master"
       ]
