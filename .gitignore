@@ -3,6 +3,7 @@ reports/
 .DS_Store
 *.log
 .nbb/
+.claude/worktrees/
 
 # Logs
 logs
