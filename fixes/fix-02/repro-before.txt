@@ -1,0 +1,21 @@
+Capture method: shipshapesec probe (./run.sh) against the Ship repo
+at /Users/sheep/Desktop/Gauntlet/ship.
+
+baseline/findings.json entry (verbatim):
+  Title:       Vulnerable dependency: express-rate-limit
+  Severity:    high
+  Category:    deps
+  Description: Vulnerable dependency express-rate-limit >=8.2.0 <8.2.2
+               (advisory: GHSA-46wh-pxpv-q5gq). Fix available:
+               express-rate-limit@>=8.2.2. Affected features: backend.
+  Range:       >=8.2.0 <8.2.2
+  Advisory:    GHSA-46wh-pxpv-q5gq
+  Source:      pnpm audit --json against /Users/sheep/Desktop/Gauntlet/ship
+
+api/package.json before fix:
+  "express-rate-limit": "^8.2.1",
+
+Authoritative source: `pnpm audit --json` from the Ship repo, parsed
+under the `.advisories` shape (pnpm uses the npm v6 advisories
+schema). The exact response is available in
+baseline/findings.json under the deps finding for express-rate-limit.

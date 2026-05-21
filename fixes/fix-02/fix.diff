@@ -1,0 +1,119 @@
+commit 5d4c151017e7a044ad88801231b69a2ea85c1189
+Author: Cameron Candelori <cameron.candelori@challenger.gauntletai.com>
+Date:   Thu May 21 16:55:03 2026 -0500
+
+    security: sanitize error responses + bump express-rate-limit
+    
+    Two fixes surfaced by the shipshapesec audit
+    (/Users/sheep/Desktop/Gauntlet/shipshapesec/baseline).
+    
+    1. Verbose-error stack-trace leak
+       POST /api/documents with malformed JSON was returning Express's
+       default HTML error page including the full SyntaxError stack trace
+       and absolute filesystem paths (e.g. "at /Users/...node_modules/...").
+       Added a global error handler in createApp() (after all routes) that
+       returns generic JSON for malformed bodies, CSRF failures, and any
+       other unhandled error. Full errors continue to be logged
+       server-side via console.warn/console.error.
+    
+    2. express-rate-limit CVE
+       Ship was on express-rate-limit 8.2.1 which is covered by
+       GHSA-46wh-pxpv-q5gq (high severity, fixed in 8.2.2). Bumped to
+       ^8.2.2 in api/package.json; pnpm resolved to 8.5.2.
+    
+    Added api/src/__tests__/error-handler.test.ts pinning the JSON
+    response shape across multiple route prefixes and asserting the
+    absence of SyntaxError / FS path / HTML markers in error bodies.
+    3 tests / 7 assertions, all green.
+    
+    pnpm audit no longer reports GHSA-46wh-pxpv-q5gq.
+    Probe re-run shows the Verbose-error finding cleared.
+
+diff --git a/api/package.json b/api/package.json
+index 28790b0..2247791 100644
+--- a/api/package.json
++++ b/api/package.json
+@@ -36,7 +36,7 @@
+     "csrf-sync": "^4.2.1",
+     "dotenv": "^16.4.7",
+     "express": "^4.21.2",
+-    "express-rate-limit": "^8.2.1",
++    "express-rate-limit": "^8.2.2",
+     "express-session": "^1.18.2",
+     "helmet": "^8.0.0",
+     "lib0": "^0.2.99",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 764f74c..8ec01dd 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -99,8 +99,8 @@ importers:
+         specifier: ^4.21.2
+         version: 4.22.1
+       express-rate-limit:
+-        specifier: ^8.2.1
+-        version: 8.2.1(express@4.22.1)
++        specifier: ^8.2.2
++        version: 8.5.2(express@4.22.1)
+       express-session:
+         specifier: ^1.18.2
+         version: 1.18.2
+@@ -3133,8 +3133,8 @@ packages:
+     resolution: {integrity: sha512-knvyeauYhqjOYvQ66MznSMs83wmHrCycNEN6Ao+2AeYEfxUIkuiVxdEa1qlGEPK+We3n0THiDciYSsCcgW/DoA==}
+     engines: {node: '>=12.0.0'}
+ 
+-  express-rate-limit@8.2.1:
+-    resolution: {integrity: sha512-PCZEIEIxqwhzw4KF0n7QF4QqruVTcF73O5kFKUnGOyjbCCgizBBiFaYpd/fnBLUMPw/BWw9OsiN7GgrNYr7j6g==}
++  express-rate-limit@8.5.2:
++    resolution: {integrity: sha512-5Kb34ipNX694DH48vN9irak1Qx30nb0PLYHXfJgw4YEjiC3ZEmZJhwOp+VfiCYwFzvFTdB9QkArYS5kXa2cx2A==}
+     engines: {node: '>= 16'}
+     peerDependencies:
+       express: '>= 4.11'
+@@ -3385,8 +3385,8 @@ packages:
+     resolution: {integrity: sha512-agE4QfB2Lkp9uICn7BAqoscw4SZP9kTE2hxiFI3jBPmXJfdqiahTbUuKGsMoN2GtqL9AxhYioAcVvgsb1HvRbA==}
+     engines: {node: '>= 0.10'}
+ 
+-  ip-address@10.0.1:
+-    resolution: {integrity: sha512-NWv9YLW4PoW2B7xtzaS3NCot75m6nK7Icdv0o3lfMceJVRfSoQwqD4wEH5rLwoKJwUiZ/rfpiVBhnaF0FK4HoA==}
++  ip-address@10.2.0:
++    resolution: {integrity: sha512-/+S6j4E9AHvW9SWMSEY9Xfy66O5PWvVEJ08O0y5JGyEKQpojb0K0GKpz/v5HJ/G0vi3D2sjGK78119oXZeE0qA==}
+     engines: {node: '>= 12'}
+ 
+   ipaddr.js@1.9.1:
+@@ -6096,7 +6096,7 @@ snapshots:
+       eventsource: 3.0.7
+       eventsource-parser: 3.0.6
+       express: 5.2.1
+-      express-rate-limit: 8.2.1(express@5.2.1)
++      express-rate-limit: 8.5.2(express@5.2.1)
+       hono: 4.11.7
+       jose: 6.1.3
+       json-schema-typed: 8.0.2
+@@ -8195,15 +8195,15 @@ snapshots:
+ 
+   expect-type@1.3.0: {}
+ 
+-  express-rate-limit@8.2.1(express@4.22.1):
++  express-rate-limit@8.5.2(express@4.22.1):
+     dependencies:
+       express: 4.22.1
+-      ip-address: 10.0.1
++      ip-address: 10.2.0
+ 
+-  express-rate-limit@8.2.1(express@5.2.1):
++  express-rate-limit@8.5.2(express@5.2.1):
+     dependencies:
+       express: 5.2.1
+-      ip-address: 10.0.1
++      ip-address: 10.2.0
+ 
+   express-session@1.18.2:
+     dependencies:
+@@ -8526,7 +8526,7 @@ snapshots:
+ 
+   interpret@1.4.0: {}
+ 
+-  ip-address@10.0.1: {}
++  ip-address@10.2.0: {}
+ 
+   ipaddr.js@1.9.1: {}
+ 

@@ -724,7 +724,7 @@
         "dependencies": [
           "9"
         ],
-        "status": "in-progress",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -732,9 +732,10 @@
             "description": "Start the Ship application, run all security probes (auth, websocket, input), and capture the raw output as baseline evidence before any fixes are applied.",
             "dependencies": [],
             "details": "Prerequisites: Ship must be running locally (npm start in Ship directory), probe tool must be built and functional (Task 9 dependency).\n\n1. Start Ship server and verify it's accessible at http://localhost:3000\n2. Run full probe suite: `./run.sh --target http://localhost:3000 --all`\n3. Save raw output to `fixes/baseline-scan.txt`\n4. Run individual probes for detailed analysis:\n   - `./run.sh --target http://localhost:3000 --only auth`\n   - `./run.sh --target http://localhost:3000 --only websocket`\n   - `./run.sh --target http://localhost:3000 --only input`\n5. Document each finding with severity, endpoint, and probe output\n6. Create `fixes/initial-findings-summary.md` listing all discovered vulnerabilities with their severity ratings",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify Ship server responds to health check before scanning. Confirm probe tool executes without errors. Validate that findings output is parseable JSON or readable text format.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.083Z"
           },
           {
             "id": 2,
@@ -744,9 +745,10 @@
               1
             ],
             "details": "Review `fixes/initial-findings-summary.md` and apply selection criteria:\n\n1. **Severity filter**: Prioritize critical > high > medium findings\n2. **Fixability assessment** for each candidate:\n   - SQL injection: Can be fixed with parameterized queries (high fixability)\n   - XSS: Can be fixed with output encoding (high fixability)\n   - Weak session tokens: Requires crypto library change (medium fixability)\n   - Missing rate limiting: Add middleware (high fixability)\n   - CORS misconfiguration: Config change (high fixability)\n3. **Demonstrability check**: Does the probe produce clear, reproducible output?\n4. Create `fixes/selected-vulnerabilities.md` documenting:\n   - Vulnerability 1: Name, severity, why selected, preliminary fix approach\n   - Vulnerability 2: Name, severity, why selected, preliminary fix approach\n   - (Optional) Additional vulnerabilities if time permits\n5. Locate the vulnerable code in Ship codebase for each selection",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify at least 2 vulnerabilities are selected with severity >= high. Confirm each selected vulnerability has a clear reproduction path. Validate that fix approach doesn't require Ship architectural changes.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.085Z"
           },
           {
             "id": 3,
@@ -756,9 +758,10 @@
               2
             ],
             "details": "Create `fixes/fix-1-[vulnerability-name].md` following the template:\n\n1. **Vulnerability Class**: Map to OWASP Top 10 2021 category (e.g., A03:2021-Injection)\n2. **Reproduction Steps (Before)**:\n   - Exact commands to start Ship\n   - Exact probe command that detects the vulnerability\n   - Copy/paste the finding output\n3. **Root Cause Analysis**:\n   - Identify the vulnerable file in Ship codebase\n   - Show the problematic code path\n   - Explain why the code is vulnerable\n4. **Fix Applied**:\n   - Create a proper diff showing old vs new code\n   - Explain the fix (parameterization, encoding, validation, etc.)\n   - Apply the fix to Ship codebase\n5. **Save evidence**:\n   - `fixes/fix-1-before.txt`: Raw probe output before fix\n   - Code changes as diff or patch file\n\nCommon fix patterns:\n- SQLi: Replace string concatenation with parameterized queries\n- XSS: Add output encoding using appropriate library\n- Rate limiting: Add express-rate-limit middleware",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify OWASP category is correctly identified. Confirm reproduction steps are complete and reproducible. Validate that the diff shows a meaningful security improvement. Check that evidence files are saved.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.087Z"
           },
           {
             "id": 4,
@@ -768,9 +771,10 @@
               2
             ],
             "details": "Create `fixes/fix-2-[vulnerability-name].md` following identical template to fix-1:\n\n1. **Vulnerability Class**: Map to OWASP Top 10 2021 category (ideally different from fix-1)\n2. **Reproduction Steps (Before)**:\n   - Exact commands to start Ship\n   - Exact probe command that detects this specific vulnerability\n   - Copy/paste the finding output\n3. **Root Cause Analysis**:\n   - Identify the vulnerable file in Ship codebase\n   - Show the problematic code path with line numbers\n   - Explain the security flaw\n4. **Fix Applied**:\n   - Create a proper diff showing before/after code\n   - Apply the fix to Ship codebase\n5. **Save evidence**:\n   - `fixes/fix-2-before.txt`: Raw probe output before fix\n\nIf fix-1 was injection-based, prefer different category for fix-2:\n- Authentication/session issues (A07:2021)\n- Security misconfiguration (A05:2021)\n- Broken access control (A01:2021)",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify fix-2 addresses a different vulnerability than fix-1. Confirm all documentation sections are complete. Validate the fix is applied to Ship codebase correctly.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.089Z"
           },
           {
             "id": 5,
@@ -781,9 +785,10 @@
               4
             ],
             "details": "1. **Ensure both fixes are applied** to Ship codebase\n2. **Restart Ship server** to pick up code changes\n3. **Re-run targeted probes**:\n   - For fix-1: Run the exact probe command from reproduction steps\n   - For fix-2: Run the exact probe command from reproduction steps\n4. **Capture after-fix output**:\n   - Save to `fixes/fix-1-after.txt`\n   - Save to `fixes/fix-2-after.txt`\n5. **Update fix documents** with Verification section:\n   - Document the after-fix behavior\n   - Show that vulnerability is no longer detected\n   - Or show that the behavior is now secure (e.g., proper error instead of SQL error)\n6. **Run full probe suite** to check for any side effects:\n   - `./run.sh --target http://localhost:3000 --all`\n   - Document if new issues appeared\n7. **Run Ship's existing test suite**:\n   - `cd Ship && npm test`\n   - Verify no regressions introduced by fixes",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Confirm before/after output shows vulnerability is resolved. Verify Ship test suite still passes. Check that fixes didn't introduce new vulnerabilities or break existing functionality.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.091Z"
           },
           {
             "id": 6,
@@ -793,15 +798,16 @@
               5
             ],
             "details": "For each fix, add regression tests to Ship's test suite:\n\n**Fix-1 Regression Test**:\n1. Identify Ship's test framework (likely Jest/Mocha)\n2. Create test file: `Ship/tests/security/[vulnerability-1].test.js`\n3. Test should:\n   - Send the exact malicious payload that triggered the original vulnerability\n   - Assert that the response is safe (no injection, proper encoding, etc.)\n   - Include comment linking to the fix documentation\n\n**Fix-2 Regression Test**:\n1. Create test file: `Ship/tests/security/[vulnerability-2].test.js`\n2. Same structure as fix-1 test\n\n**Test patterns**:\n- SQLi: Test that SQL injection payload doesn't return unintended data\n- XSS: Test that script tags are properly escaped in response\n- Auth: Test that weak tokens are rejected, proper entropy required\n- Rate limit: Test that excessive requests are blocked\n\n4. **Run the new tests**: `cd Ship && npm test`\n5. **Update fix documents** with Regression Test section linking to test files\n6. **Commit tests** to Ship repository with descriptive message",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify regression tests pass with the fix applied. Temporarily revert fix and confirm tests fail (proves test catches the vulnerability). Re-apply fix and confirm tests pass again.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:57:18.093Z"
           }
         ],
         "complexity": 8,
         "recommendedSubtasks": 6,
         "expansionPrompt": "Break down into: (1) run security probes against live Ship instance and document initial findings, (2) select 2+ high/critical vulnerabilities for remediation based on fixability, (3) create fix-1 document with vulnerability class, reproduction, root cause analysis, and fix implementation, (4) create fix-2 document following same structure, (5) verify fixes via re-running probes and capturing before/after evidence, (6) add regression tests to Ship codebase that prevent reintroduction. Requires working Ship instance and probe tool.",
-        "updatedAt": "2026-05-21T20:53:49.924Z"
+        "updatedAt": "2026-05-21T21:57:18.093Z"
       },
       {
         "id": "11",
@@ -880,9 +886,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T20:53:49.924Z",
+      "lastModified": "2026-05-21T21:57:18.093Z",
       "taskCount": 11,
-      "completedCount": 9,
+      "completedCount": 10,
       "tags": [
         "master"
       ]

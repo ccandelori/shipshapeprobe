@@ -1,0 +1,127 @@
+commit 5d4c151017e7a044ad88801231b69a2ea85c1189
+Author: Cameron Candelori <cameron.candelori@challenger.gauntletai.com>
+Date:   Thu May 21 16:55:03 2026 -0500
+
+    security: sanitize error responses + bump express-rate-limit
+    
+    Two fixes surfaced by the shipshapesec audit
+    (/Users/sheep/Desktop/Gauntlet/shipshapesec/baseline).
+    
+    1. Verbose-error stack-trace leak
+       POST /api/documents with malformed JSON was returning Express's
+       default HTML error page including the full SyntaxError stack trace
+       and absolute filesystem paths (e.g. "at /Users/...node_modules/...").
+       Added a global error handler in createApp() (after all routes) that
+       returns generic JSON for malformed bodies, CSRF failures, and any
+       other unhandled error. Full errors continue to be logged
+       server-side via console.warn/console.error.
+    
+    2. express-rate-limit CVE
+       Ship was on express-rate-limit 8.2.1 which is covered by
+       GHSA-46wh-pxpv-q5gq (high severity, fixed in 8.2.2). Bumped to
+       ^8.2.2 in api/package.json; pnpm resolved to 8.5.2.
+    
+    Added api/src/__tests__/error-handler.test.ts pinning the JSON
+    response shape across multiple route prefixes and asserting the
+    absence of SyntaxError / FS path / HTML markers in error bodies.
+    3 tests / 7 assertions, all green.
+    
+    pnpm audit no longer reports GHSA-46wh-pxpv-q5gq.
+    Probe re-run shows the Verbose-error finding cleared.
+
+diff --git a/api/src/__tests__/error-handler.test.ts b/api/src/__tests__/error-handler.test.ts
+new file mode 100644
+index 0000000..ea68303
+--- /dev/null
++++ b/api/src/__tests__/error-handler.test.ts
+@@ -0,0 +1,60 @@
++import { describe, it, expect } from 'vitest'
++import request from 'supertest'
++import { createApp } from '../app.js'
++
++/**
++ * Regression tests for the global error handler added in
++ * security/shipshape-fixes-2026-05 in response to a shipshapesec
++ * Verbose-error finding.
++ *
++ * The default Express error handler renders an HTML page containing
++ * the full SyntaxError stack trace and absolute filesystem paths
++ * when the body parser rejects malformed JSON. These tests pin the
++ * generic-JSON response shape so that the leak does not regress.
++ */
++describe('global error handler', () => {
++  const app = createApp()
++
++  it('returns a generic JSON 400 for malformed JSON request bodies', async () => {
++    const res = await request(app)
++      .post('/api/documents')
++      .set('Content-Type', 'application/json')
++      .send('{not json')
++
++    expect(res.status).toBe(400)
++    expect(res.headers['content-type']).toMatch(/application\/json/)
++    expect(res.body).toEqual({ error: 'Malformed JSON in request body.' })
++  })
++
++  it('does not leak a SyntaxError stack trace on malformed JSON', async () => {
++    const res = await request(app)
++      .post('/api/documents')
++      .set('Content-Type', 'application/json')
++      .send('{"unterminated')
++
++    // The leaked payload looked like:
++    //   <pre>SyntaxError: ... at JSON.parse ... at /Users/sheep/...</pre>
++    // None of those needles should appear in a sanitised response.
++    const body = JSON.stringify(res.body)
++    expect(body).not.toMatch(/SyntaxError/i)
++    expect(body).not.toMatch(/at JSON\.parse/)
++    expect(body).not.toMatch(/\/Users\//)
++    expect(body).not.toMatch(/\/home\//)
++    expect(body).not.toMatch(/node_modules/)
++    expect(res.text).not.toMatch(/<!DOCTYPE html>/i)
++  })
++
++  it('returns generic JSON 400 across multiple route prefixes', async () => {
++    for (const path of ['/api/issues', '/api/projects', '/api/programs']) {
++      const res = await request(app)
++        .post(path)
++        .set('Content-Type', 'application/json')
++        .send('{')
++      expect(res.status, `${path} should reject malformed JSON with 400`).toBe(400)
++      expect(res.body, `${path} should return generic error JSON`).toEqual({
++        error: 'Malformed JSON in request body.',
++      })
++    }
++  })
++
++})
+diff --git a/api/src/app.ts b/api/src/app.ts
+index 263b8d8..648afd7 100644
+--- a/api/src/app.ts
++++ b/api/src/app.ts
+@@ -247,5 +247,25 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
+     console.warn('CAIA initialization failed:', err);
+   });
+ 
++  // Global error handler — registered last so Express invokes it for any
++  // route that calls next(err) or any middleware (body-parser, csrf,
++  // route handler) that throws. Returns generic JSON. The full error is
++  // logged server-side so debugging is not lost.
++  // Why: Express's default error handler renders an HTML page that
++  // includes the full SyntaxError stack trace and absolute filesystem
++  // paths, which leaks runtime detail useful to attackers. The
++  // shipshapesec audit flagged this as a verbose-error leak.
++  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
++    if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
++      console.warn(`[400] malformed JSON on ${req.method} ${req.path}`);
++      return res.status(400).json({ error: 'Malformed JSON in request body.' });
++    }
++    if (err?.code === 'EBADCSRFTOKEN') {
++      return res.status(403).json({ error: 'Invalid or missing CSRF token.' });
++    }
++    console.error(`[${err?.statusCode || 500}] unhandled error on ${req.method} ${req.path}:`, err);
++    res.status(err?.statusCode || 500).json({ error: 'Internal server error.' });
++  });
++
+   return app;
+ }

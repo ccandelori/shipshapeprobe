@@ -1,0 +1,31 @@
+$ curl -s -i -X POST http://localhost:3000/api/documents \
+    -H 'Content-Type: application/json' \
+    -d '{not json'
+
+HTTP/1.1 400 Bad Request
+Content-Type: text/html; charset=utf-8
+Content-Length: 1294
+Date: Thu, 21 May 2026 17:31:00 GMT
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Error</title>
+</head>
+<body>
+<pre>SyntaxError: Expected property name or &#39;}&#39; in JSON at position 1 (line 1 column 2)<br>
+    at JSON.parse (&lt;anonymous&gt;)<br>
+    at parse (/Users/sheep/Desktop/Gauntlet/ship/node_modules/.pnpm/body-parser@1.20.3/node_modules/body-parser/lib/types/json.js:89:19)<br>
+    at /Users/sheep/Desktop/Gauntlet/ship/node_modules/.pnpm/body-parser@1.20.3/node_modules/body-parser/lib/read.js:128:18<br>
+    ... (stack continues)
+</pre>
+</body>
+</html>
+
+LEAKED:
+- Node syntax error including the exact JSON parse error mode
+- Absolute filesystem path to the dev's checkout (/Users/sheep/...)
+- pnpm content-addressed store path (.pnpm/body-parser@1.20.3)
+- Exposed transitive dep names and versions
+- HTML content-type from a JSON API endpoint (signals lazy error path)

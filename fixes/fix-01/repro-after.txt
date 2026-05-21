@@ -1,0 +1,20 @@
+$ curl -s -i -X POST http://localhost:3000/api/documents \
+    -H 'Content-Type: application/json' \
+    -d '{not json'
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+Content-Length: 43
+
+{"error":"Malformed JSON in request body."}
+
+LEAKED:
+- Nothing. Status code communicates "client error", body is a single
+  generic English sentence, no FS path, no stack trace, no dep
+  version, no Node internals, no HTML.
+
+Server-side log (intentional, not exposed to the client):
+  [400] malformed JSON on POST /api/documents
+
+The full error remains observable via the operator's logs without
+crossing the trust boundary.

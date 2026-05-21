@@ -1,0 +1,18 @@
+$ pnpm -C /Users/sheep/Desktop/Gauntlet/ship audit --json \
+    | jq -r '[.advisories[] | select(.module_name == "express-rate-limit")] | length'
+0
+
+$ pnpm -C /Users/sheep/Desktop/Gauntlet/ship list express-rate-limit --depth 0
+@ship/api@0.0.0 /Users/sheep/Desktop/Gauntlet/ship/api (PRIVATE)
+dependencies:
+express-rate-limit 8.5.2
+
+api/package.json after fix:
+  "express-rate-limit": "^8.2.2",
+
+Resolved by pnpm to 8.5.2 (latest in the 8.x line at the time of fix).
+The GHSA-46wh-pxpv-q5gq advisory range is >=8.2.0 <8.2.2; we're now
+well past the fix boundary.
+
+shipshapesec post-fix probe run (./run.sh --out post-fix) emits no
+finding whose evidence.package equals "express-rate-limit".
