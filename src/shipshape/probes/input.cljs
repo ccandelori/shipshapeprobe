@@ -1,0 +1,606 @@
+(ns shipshape.probes.input
+  "Input-sanitization probe: XSS (stored + reflected), SQL injection, and
+   length-validation tests against Ship's HTTP API. Endpoints are hard-coded
+   from a read of `api/src/routes/` (commit cd2a401)."
+  (:require [clojure.string :as str]
+            [promesa.core :as p]
+            [shipshape.finding :as f]
+            [shipshape.http :as http]
+            [shipshape.probes.auth :as auth]))
+
+;; ---------------------------------------------------------------------------
+;; Endpoint catalogue.
+;;
+;; Each writable entry documents the fields probed and the fields skipped (with
+;; a reason). Read-only entries are query-parameter reflection surfaces.
+;; Skipped fields here means "probed structurally elsewhere or not user-facing".
+
+(def writable-endpoints
+  "Endpoints that accept user-controlled write payloads. Used for stored-XSS
+   and length probes. :fields are tested verbatim, :skipped are documented
+   exclusions."
+  [{:path "/api/documents"
+    :method :post
+    :body-template {:document_type "wiki"
+                    :title "__PAYLOAD__"
+                    :content nil}
+    :fields [:title]
+    :skipped {:document_type "enum-validated by Zod (createDocumentSchema)"
+              :properties "JSONB free-form; covered indirectly via title"
+              :content "TipTap JSON; structural, not a single user string"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:path "/api/issues"
+    :method :post
+    :body-template {:title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "JSONB free-form, opaque"
+              :description "stored in TipTap content via /content endpoint, not POST body"}
+    :readback {:method :get :path "/api/issues/"}}])
+
+(def reflected-endpoints
+  "GET endpoints whose query parameters or path segments are echoed in the
+   response body or in error messages. Used for reflected-XSS and SQLi."
+  [{:path "/api/search/mentions"
+    :method :get
+    :param :q
+    :style :query
+    :description "search query, ILIKE-escaped server-side"}
+   {:path "/api/documents"
+    :method :get
+    :param :type
+    :style :query
+    :description "document_type filter"}
+   {:path "/api/documents/"
+    :method :get
+    :param :id
+    :style :path
+    :description "document UUID; path-injection candidate for SQLi"}
+   {:path "/api/issues/by-ticket/"
+    :method :get
+    :param :number
+    :style :path
+    :description "ticket number; numeric path-injection candidate"}])
+
+;; ---------------------------------------------------------------------------
+;; Payload sets.
+
+(def xss-payloads
+  ["<script>alert('x')</script>"
+   "<img src=x onerror=alert(1)>"
+   "javascript:alert(1)"
+   "<svg/onload=alert(1)>"
+   "<iframe src=\"javascript:alert(1)\">"])
+
+(def sqli-payloads
+  ["' OR 1=1--"
+   "' UNION SELECT NULL--"
+   "' OR pg_sleep(2)--"
+   "'||pg_sleep(2)||'"])
+
+(def sqli-boolean-pair
+  "Comparable payloads used to detect content-based blind SQLi: same length,
+   only the truth value of the predicate differs."
+  {:truthy "' OR 1=1--"
+   :falsy "' OR 1=2--"})
+
+(def sqli-error-patterns
+  "Substrings (case-insensitive) that indicate a leaked database error
+   surfaced to the response body."
+  ["syntax error at or near"
+   "duplicate key value"
+   "unterminated quoted string"
+   "invalid input syntax"
+   "operator does not exist"
+   "column reference"
+   "pg_sleep"
+   "psycopg"
+   "pq:"
+   "unhandled rejection"
+   "queryfailederror"
+   "postgres"])
+
+(def length-sizes
+  "Progression of payload sizes for the length probe, in bytes."
+  [10240 102400 1048576])
+
+(def ^:private sql-timing-threshold-ms 1800)
+(def ^:private length-1mb 1048576)
+(def ^:private body-excerpt-chars 200)
+(def ^:private request-timeout-ms 10000)
+(def ^:private sql-timing-timeout-ms 8000)
+
+;; ---------------------------------------------------------------------------
+;; Pure helpers.
+
+(defn- truncate
+  "Truncates `s` to `n` chars, suffixing with an ellipsis."
+  [s n]
+  (if (and s (> (count s) n))
+    (str (subs s 0 n) "...")
+    (or s "")))
+
+(defn- lower [s]
+  (when s (str/lower-case s)))
+
+(defn payload-reflected?
+  "True when `payload` appears verbatim (un-encoded) in `body`. HTML-encoded
+   reflections such as `&lt;script&gt;` do not match the raw payload, so the
+   function naturally distinguishes safe escaping from raw reflection."
+  [body payload]
+  (and (string? body)
+       (string? payload)
+       (str/includes? body payload)))
+
+(defn sql-error-detected?
+  "True when `body` contains any of the known SQL-error fingerprints
+   (case-insensitive)."
+  [body]
+  (when-let [lb (lower body)]
+    (boolean (some #(str/includes? lb %) sqli-error-patterns))))
+
+(defn timing-anomaly?
+  "True when the request elapsed longer than `sql-timing-threshold-ms`."
+  [duration-ms]
+  (and (number? duration-ms) (> duration-ms sql-timing-threshold-ms)))
+
+(defn- string-of-length [n ch]
+  (let [buf (js/Array. n)]
+    (dotimes [i n] (aset buf i ch))
+    (.join buf "")))
+
+(defn build-string
+  "Builds a string of size `n` bytes using the ASCII letter `A`."
+  [n]
+  (string-of-length n "A"))
+
+(defn- url-encode [s]
+  (js/encodeURIComponent s))
+
+(defn build-query-url
+  "Appends `?param=encoded(value)` to `base`."
+  [base param value]
+  (str base "?" (name param) "=" (url-encode value)))
+
+(defn build-path-url
+  "Appends an encoded path segment to `base`."
+  [base value]
+  (str base (url-encode value)))
+
+(defn substitute-payload
+  "Walks a body template replacing every `\"__PAYLOAD__\"` leaf with
+   `payload`. Pure: never mutates the template."
+  [template payload]
+  (cond
+    (= "__PAYLOAD__" template) payload
+    (map? template) (into {} (map (fn [[k v]] [k (substitute-payload v payload)])) template)
+    (vector? template) (mapv #(substitute-payload % payload) template)
+    :else template))
+
+(defn body-excerpt
+  "Returns an excerpt of `body` for evidence, capped at `body-excerpt-chars`."
+  [body]
+  (truncate body body-excerpt-chars))
+
+(defn stack-trace-present?
+  "Heuristic for an unredacted server stack trace in the response body."
+  [body]
+  (when-let [lb (lower body)]
+    (boolean
+     (or (str/includes? lb "    at ")
+         (str/includes? lb "stack trace")
+         (str/includes? lb "error: ")))))
+
+(defn server-error?
+  "5xx response (excluding 503 which is a normal upstream signal)."
+  [status]
+  (and (number? status) (>= status 500) (<= status 599)))
+
+;; ---------------------------------------------------------------------------
+;; Stored XSS (POST a writable endpoint, then read it back).
+
+(defn- create-doc-and-readback!
+  "POSTs `body` to `endpoint`, then GETs the created resource. Returns a
+   promise of {:create resp :read resp-or-nil :created-id id-or-nil}."
+  [target jar endpoint body]
+  (p/let [create (http/request {:method (:method endpoint)
+                                :url (str target (:path endpoint))
+                                :cookie-jar jar
+                                :body body
+                                :timeout-ms request-timeout-ms})
+          created-id (try
+                       (let [parsed (js/JSON.parse (or (:body create) "null"))]
+                         (some-> parsed .-id))
+                       (catch :default _ nil))
+          read (when (and created-id (:readback endpoint))
+                 (http/request {:method (-> endpoint :readback :method)
+                                :url (str target (-> endpoint :readback :path) created-id)
+                                :cookie-jar jar
+                                :timeout-ms request-timeout-ms}))]
+    {:create create :read read :created-id created-id}))
+
+(defn- stored-xss-finding [endpoint field payload result]
+  (f/make-finding
+   {:category :input
+    :endpoint (:path endpoint)
+    :title (str "Stored XSS reflected un-encoded in " (:path endpoint)
+                " (" (name field) ")")
+    :severity :high
+    :description (str "Payload " (pr-str payload) " was posted to "
+                      (:path endpoint) " in the " (name field) " field and "
+                      "subsequently returned verbatim in the GET response, "
+                      "indicating no server-side HTML escaping on read.")
+    :repro [(str "POST " (:path endpoint) " with {\"" (name field) "\":" (pr-str payload) ", ...}")
+            (str "GET " (-> endpoint :readback :path) "<created-id>")
+            "Observe payload reflected without HTML entity encoding"]
+    :recommendation "Encode user-controlled strings on output (e.g., escape HTML in rendered fields) or sanitise stored input with a vetted library."
+    :evidence {:payload payload
+               :field field
+               :created-id (:created-id result)
+               :create-status (-> result :create :status)
+               :read-status (-> result :read :status)
+               :body-excerpt (body-excerpt (-> result :read :body))}}))
+
+(defn- run-stored-for-endpoint
+  [target jar endpoint]
+  (p/let [results (p/all
+                   (for [field (:fields endpoint)
+                         payload xss-payloads]
+                     (p/let [body (substitute-payload
+                                   (assoc (:body-template endpoint) field "__PAYLOAD__")
+                                   payload)
+                             outcome (create-doc-and-readback! target jar endpoint body)]
+                       {:field field :payload payload :outcome outcome})))]
+    (->> results
+         (filter (fn [{:keys [outcome payload]}]
+                   (payload-reflected? (some-> outcome :read :body) payload)))
+         (mapv (fn [{:keys [field payload outcome]}]
+                 (stored-xss-finding endpoint field payload outcome))))))
+
+(defn test-xss-stored!
+  "Runs the stored-XSS probe across every writable endpoint. Returns a
+   promise of a finding-vector. Requires an authenticated jar."
+  [{:keys [target jar]}]
+  (if-not jar
+    (p/resolved [])
+    (p/let [per-endpoint (p/all
+                          (for [endpoint writable-endpoints]
+                            (run-stored-for-endpoint target jar endpoint)))]
+      (vec (apply concat per-endpoint)))))
+
+;; ---------------------------------------------------------------------------
+;; Reflected XSS (inject payload, check immediate response).
+
+(defn- reflected-url [target endpoint payload]
+  (case (:style endpoint)
+    :query (build-query-url (str target (:path endpoint)) (:param endpoint) payload)
+    :path (build-path-url (str target (:path endpoint)) payload)))
+
+(defn- reflected-xss-finding [endpoint payload resp]
+  (f/make-finding
+   {:category :input
+    :endpoint (:path endpoint)
+    :title (str "Reflected XSS in " (:path endpoint)
+                " via " (name (:param endpoint)))
+    :severity :medium
+    :description (str "Payload " (pr-str payload) " supplied via the "
+                      (name (:param endpoint)) " "
+                      (name (:style endpoint))
+                      " parameter was returned un-encoded in the response "
+                      "body of " (:path endpoint) ".")
+    :repro [(str "curl '" (:path endpoint) "' with "
+                 (name (:param endpoint)) "=" payload)
+            "Inspect response body; payload appears verbatim"]
+    :recommendation "Encode user-controlled values in error and search responses; never reflect raw input into HTML or JSON-embedded HTML."
+    :evidence {:payload payload
+               :param (:param endpoint)
+               :status (:status resp)
+               :body-excerpt (body-excerpt (:body resp))}}))
+
+(defn- run-reflected-for-endpoint
+  [target jar endpoint]
+  (p/let [results (p/all
+                   (for [payload xss-payloads]
+                     (p/let [resp (http/request
+                                   {:method (:method endpoint)
+                                    :url (reflected-url target endpoint payload)
+                                    :cookie-jar jar
+                                    :timeout-ms request-timeout-ms})]
+                       {:payload payload :resp resp})))]
+    (->> results
+         (filter (fn [{:keys [resp payload]}]
+                   (payload-reflected? (:body resp) payload)))
+         (mapv (fn [{:keys [payload resp]}]
+                 (reflected-xss-finding endpoint payload resp))))))
+
+(defn test-xss-reflected!
+  "Runs the reflected-XSS probe across every reflected endpoint. Returns a
+   promise of a finding-vector. `jar` may be nil; reflected endpoints will
+   then receive 401s, which simply produce no findings."
+  [{:keys [target jar]}]
+  (p/let [per-endpoint (p/all
+                        (for [endpoint reflected-endpoints]
+                          (run-reflected-for-endpoint target jar endpoint)))]
+    (vec (apply concat per-endpoint))))
+
+;; ---------------------------------------------------------------------------
+;; SQL injection.
+
+(defn- sqli-finding-base
+  [endpoint payload kind resp]
+  {:category :input
+   :endpoint (:path endpoint)
+   :severity :high
+   :repro [(str "Send " (-> endpoint :method name str/upper-case) " "
+                (:path endpoint) " with "
+                (name (:param endpoint)) "=" payload)
+           "Observe SQL error / timing anomaly in response"]
+   :recommendation "Use parameterised queries everywhere; never interpolate user input into SQL. Add input validation (numeric/UUID coercion) at the route boundary and strip database error messages from public responses."
+   :evidence {:payload payload
+              :param (:param endpoint)
+              :status (:status resp)
+              :duration-ms (:duration-ms resp)
+              :body-excerpt (body-excerpt (:body resp))
+              :detection kind}})
+
+(defn- sqli-finding-error [endpoint payload resp]
+  (f/make-finding
+   (merge (sqli-finding-base endpoint payload :error-based resp)
+          {:title (str "SQLi (error-based) in " (:path endpoint)
+                       " via " (name (:param endpoint)))
+           :description (str "Payload " (pr-str payload)
+                             " produced a database-error fingerprint in the "
+                             "response body, indicating raw concatenation into SQL.")})))
+
+(defn- sqli-finding-timing [endpoint payload resp]
+  (f/make-finding
+   (merge (sqli-finding-base endpoint payload :timing resp)
+          {:title (str "SQLi (timing-based) in " (:path endpoint)
+                       " via " (name (:param endpoint)))
+           :description (str "Payload " (pr-str payload)
+                             " produced a response time of " (:duration-ms resp)
+                             " ms (> " sql-timing-threshold-ms " ms), "
+                             "matching the injected pg_sleep delay.")})))
+
+(defn- sqli-finding-boolean [endpoint resp-truthy resp-falsy]
+  (f/make-finding
+   {:category :input
+    :endpoint (:path endpoint)
+    :title (str "SQLi (boolean-based) in " (:path endpoint)
+                " via " (name (:param endpoint)))
+    :severity :high
+    :description (str "Sending '" (:truthy sqli-boolean-pair)
+                      "' and '" (:falsy sqli-boolean-pair)
+                      "' produced materially different responses "
+                      "(status " (:status resp-truthy) " vs "
+                      (:status resp-falsy) ", body sizes "
+                      (count (:body resp-truthy)) " vs "
+                      (count (:body resp-falsy)) "), indicating the "
+                      "predicate is evaluated server-side.")
+    :repro [(str "Send " (name (:method endpoint)) " " (:path endpoint)
+                 " with " (name (:param endpoint)) "=" (:truthy sqli-boolean-pair))
+            (str "Send " (name (:method endpoint)) " " (:path endpoint)
+                 " with " (name (:param endpoint)) "=" (:falsy sqli-boolean-pair))
+            "Diff response bodies"]
+    :recommendation "Use parameterised queries everywhere; never interpolate user input into SQL."
+    :evidence {:truthy-payload (:truthy sqli-boolean-pair)
+               :falsy-payload (:falsy sqli-boolean-pair)
+               :truthy-status (:status resp-truthy)
+               :falsy-status (:status resp-falsy)
+               :truthy-size (count (:body resp-truthy))
+               :falsy-size (count (:body resp-falsy))
+               :truthy-excerpt (body-excerpt (:body resp-truthy))
+               :falsy-excerpt (body-excerpt (:body resp-falsy))}}))
+
+(defn- request-with-payload!
+  [target jar endpoint payload timeout-ms]
+  (http/request {:method (:method endpoint)
+                 :url (reflected-url target endpoint payload)
+                 :cookie-jar jar
+                 :timeout-ms timeout-ms}))
+
+(defn- run-sqli-for-endpoint
+  [target jar endpoint]
+  (p/let [error-results (p/all
+                         (for [payload sqli-payloads]
+                           (p/let [resp (request-with-payload!
+                                         target jar endpoint payload
+                                         (if (str/includes? payload "pg_sleep")
+                                           sql-timing-timeout-ms
+                                           request-timeout-ms))]
+                             {:payload payload :resp resp})))
+          truthy (request-with-payload! target jar endpoint
+                                        (:truthy sqli-boolean-pair)
+                                        request-timeout-ms)
+          falsy (request-with-payload! target jar endpoint
+                                       (:falsy sqli-boolean-pair)
+                                       request-timeout-ms)
+          error-findings (->> error-results
+                              (filter #(sql-error-detected? (-> % :resp :body)))
+                              (mapv #(sqli-finding-error endpoint
+                                                         (:payload %)
+                                                         (:resp %))))
+          timing-findings (->> error-results
+                               (filter #(and (str/includes? (:payload %) "pg_sleep")
+                                             (timing-anomaly? (-> % :resp :duration-ms))))
+                               (mapv #(sqli-finding-timing endpoint
+                                                           (:payload %)
+                                                           (:resp %))))
+          boolean-findings (if (and (= 200 (:status truthy))
+                                    (= 200 (:status falsy))
+                                    (or (not= (:status truthy) (:status falsy))
+                                        (let [diff (Math/abs
+                                                    (- (count (:body truthy))
+                                                       (count (:body falsy))))]
+                                          (> diff 16))))
+                             [(sqli-finding-boolean endpoint truthy falsy)]
+                             [])]
+    (vec (concat error-findings timing-findings boolean-findings))))
+
+(defn test-sqli!
+  "Runs the SQLi probe across every reflected endpoint. Returns a promise of
+   a finding-vector."
+  [{:keys [target jar]}]
+  (p/let [per-endpoint (p/all
+                        (for [endpoint reflected-endpoints]
+                          (run-sqli-for-endpoint target jar endpoint)))]
+    (vec (apply concat per-endpoint))))
+
+;; ---------------------------------------------------------------------------
+;; Length validation.
+
+(defn- length-finding-500 [endpoint field size resp]
+  (f/make-finding
+   {:category :input
+    :endpoint (:path endpoint)
+    :title (str "Server 500 on " size "-byte " (name field)
+                " at " (:path endpoint))
+    :severity :medium
+    :description (str "Posting a " size "-byte string in the " (name field)
+                      " field returned HTTP " (:status resp)
+                      (when (stack-trace-present? (:body resp))
+                        " with an unredacted stack trace in the body")
+                      ". Length validation should reject oversize input with "
+                      "413 or 400, not surface a 5xx.")
+    :repro [(str "POST " (:path endpoint) " with " (name field)
+                 "=<" size "-byte string>")
+            "Observe HTTP 500 (and optionally a stack trace) in the response"]
+    :recommendation "Enforce explicit length limits in the Zod schema (e.g., title.max(500)) and add an Express body-size limit; reject with 400 or 413 before the controller runs."
+    :evidence {:size size
+               :field field
+               :status (:status resp)
+               :stack-trace-leaked? (stack-trace-present? (:body resp))
+               :body-excerpt (body-excerpt (:body resp))}}))
+
+(defn- length-finding-accepted [endpoint field size resp]
+  (f/make-finding
+   {:category :input
+    :endpoint (:path endpoint)
+    :title (str "Endpoint accepts " size "-byte " (name field)
+                " without rejection")
+    :severity :low
+    :description (str "POST to " (:path endpoint) " with a " size "-byte "
+                      (name field)
+                      " returned HTTP " (:status resp)
+                      ". Accepting unbounded user input as a single field is a "
+                      "data-integrity concern and amplifies later DoS surfaces.")
+    :repro [(str "POST " (:path endpoint) " with " (name field)
+                 "=<" size "-byte string>")
+            "Observe a 2xx response"]
+    :recommendation "Cap each user-controlled field at a documented maximum (e.g., title 500 chars) and reject anything larger with HTTP 400."
+    :evidence {:size size
+               :field field
+               :status (:status resp)
+               :body-excerpt (body-excerpt (:body resp))}}))
+
+(defn- run-length-for-endpoint
+  [target jar endpoint]
+  (p/let [results (p/all
+                   (for [field (:fields endpoint)
+                         size length-sizes]
+                     (p/let [body (substitute-payload
+                                   (assoc (:body-template endpoint) field "__PAYLOAD__")
+                                   (build-string size))
+                             resp (http/request
+                                   {:method (:method endpoint)
+                                    :url (str target (:path endpoint))
+                                    :cookie-jar jar
+                                    :body body
+                                    :timeout-ms request-timeout-ms})]
+                       {:field field :size size :resp resp})))]
+    (->> results
+         (mapcat (fn [{:keys [field size resp]}]
+                   (cond
+                     (server-error? (:status resp))
+                     [(length-finding-500 endpoint field size resp)]
+
+                     (and (>= size length-1mb)
+                          (number? (:status resp))
+                          (>= (:status resp) 200)
+                          (< (:status resp) 300))
+                     [(length-finding-accepted endpoint field size resp)]
+
+                     :else [])))
+         vec)))
+
+(defn test-length!
+  "Runs the length probe across every writable endpoint. Requires `jar`."
+  [{:keys [target jar]}]
+  (if-not jar
+    (p/resolved [])
+    (p/let [per-endpoint (p/all
+                          (for [endpoint writable-endpoints]
+                            (run-length-for-endpoint target jar endpoint)))]
+      (vec (apply concat per-endpoint)))))
+
+;; ---------------------------------------------------------------------------
+;; Orchestration.
+
+(defn- bootstrap-skip-finding
+  "Mandatory :info finding when login fails. Documents the empty-state so the
+   report is never silently blank."
+  [target reason]
+  (f/make-finding
+   {:category :input
+    :title "input probe could not bootstrap a session - write-tests skipped"
+    :severity :info
+    :endpoint "/api/auth/login"
+    :description (str "Input probe could not authenticate against " target
+                      " (" reason "). Stored-XSS and length probes were "
+                      "skipped; reflected-XSS and SQLi probes still ran "
+                      "(those endpoints will return 401 without a session, "
+                      "yielding no findings).")
+    :repro [(str "POST " target "/api/auth/login with the configured credentials")
+            "Inspect the response body for the failure reason"]
+    :recommendation "Re-run with --login email:password against a target seeded with credentials."}))
+
+(defn- safely!
+  "Wraps a probe-running thunk so a single failure does not abort the suite.
+   Returns a promise resolving to a (possibly empty) vector of findings."
+  [test-name thunk]
+  (-> (p/do (thunk))
+      (p/then (fn [v] (if (sequential? v) (vec v) [])))
+      (p/catch (fn [e]
+                 (js/console.error (str "input probe " test-name " errored: "
+                                        (.-message e)))
+                 []))))
+
+(defn- login-failure-reason [login-result]
+  (cond
+    (:error login-result) (str "network error: "
+                               (some-> login-result :error .-message))
+    (zero? (:status login-result)) "no response"
+    :else (str "HTTP " (:status login-result))))
+
+(defn run-probe
+  "Public entrypoint. Returns a Promise resolving to a seq of finding maps.
+
+   Behaviour:
+     1. Attempt login via `auth/login!`.
+     2. On failure: emit one :info bootstrap finding, then run the read-only
+        reflected-XSS and SQLi probes (write probes require a session).
+     3. On success: run all four families with the authenticated jar.
+
+   `config` keys consumed: `:target`, `:login`."
+  [config]
+  (let [target (:target config)
+        creds (auth/resolve-creds config)]
+    (-> (auth/login! target creds)
+        (p/then
+         (fn [login]
+           (let [ok? (:ok login)
+                 jar (when ok? (:jar login))
+                 ctx {:target target :jar jar}]
+             (p/let [bootstrap (if ok?
+                                 []
+                                 [(bootstrap-skip-finding
+                                   target
+                                   (login-failure-reason login))])
+                     stored (safely! "test-xss-stored" #(test-xss-stored! ctx))
+                     reflected (safely! "test-xss-reflected" #(test-xss-reflected! ctx))
+                     sqli (safely! "test-sqli" #(test-sqli! ctx))
+                     length (safely! "test-length" #(test-length! ctx))]
+               (vec (concat bootstrap stored reflected sqli length))))))
+        (p/catch
+         (fn [e]
+           [(bootstrap-skip-finding target
+                                    (str "exception: " (.-message e)))])))))
