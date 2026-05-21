@@ -552,7 +552,7 @@
           "1",
           "7"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -560,7 +560,7 @@
             "description": "Implement create-screen and create-layout functions that set up the neo-blessed screen with a three-panel structure: probe status panel (30% left), findings table (70% right), and log output (20% bottom).",
             "dependencies": [],
             "details": "Create `src/shipshape/tui/dashboard.cljs` with proper ClojureScript/JS interop for neo-blessed. Implement `create-screen` using `blessed/screen` with smartCSR and title options. Implement `create-layout` that creates three panel boxes with correct positioning: probe-box (30% width, 80% height, left:0), findings-table using `blessed/listtable` (70% width, 80% height, right:0), and log-box using `blessed/log` (100% width, 20% height, bottom:0). All panels need border type 'line' and appropriate labels. Return a map containing {:screen :probes :findings :log}. Use #js literals for JS object construction. Handle neo-blessed's CommonJS module export properly with nbb's require semantics.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test that screen renders without errors. Verify layout renders all three panels at correct proportions. Test on multiple terminal sizes (80x24, 120x40, 200x60) to confirm percentage-based sizing works. Verify borders and labels display correctly.",
             "parentId": "undefined"
           },
@@ -572,7 +572,7 @@
               1
             ],
             "details": "Implement `update-probe-status [ui probe-name status]` function that updates the probe-box content. Use neo-blessed's content API to set/update the probe list. Design a visual format: prefix each probe name with a status indicator (e.g., '○ pending' gray, '◉ running' yellow/animated, '✓ done' green, '✗ error' red). Use neo-blessed's tags feature (parseTags: true in box options) for color formatting: `{gray-fg}○ pending{/}`, `{yellow-fg}◉ running{/}`, `{green-fg}✓ done{/}`, `{red-fg}✗ error{/}`. Maintain internal probe state as a ClojureScript atom and re-render the full list on each update. Call `(.render (:screen ui))` after content changes.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test each status transition visually displays correct color and symbol. Verify multiple probes can be tracked independently. Test rapid status updates don't cause rendering glitches. Test state transitions: pending->running->done and pending->running->error.",
             "parentId": "undefined"
           },
@@ -584,7 +584,7 @@
               1
             ],
             "details": "Implement `add-finding [ui finding]` that adds rows to the listtable widget. Finding rows should show: [severity] [probe] [title] format. Configure listtable with style options for severity colors using neo-blessed's style.cell configuration. Since listtable uses setData/setRows API expecting a 2D array including headers, maintain findings state in an atom and rebuild the full data array on each add. First row is headers: ['Severity', 'Probe', 'Title']. Color code severity using neo-blessed's tag syntax in cell content. Configure listtable options: {keys: true, vi: true, scrollable: true, mouse: true} for navigation support. Handle selection highlighting with style.selected. Store finding data associated with each row for detail view access.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test adding findings with each severity level shows correct colors. Verify scrolling works with j/k keys when listtable is focused. Test with 100+ findings to verify scroll performance. Verify row selection highlighting works. Test that findings data is correctly associated with rows.",
             "parentId": "undefined"
           },
@@ -597,7 +597,7 @@
               3
             ],
             "details": "Use screen.key() API to bind global shortcuts: `(.key screen #js [\"q\" \"C-c\"] #(js/process.exit 0))`. For the detail view: create a modal box widget (blessed/box) that appears centered (50% width/height, centered positioning) when Enter is pressed on a selected finding. The modal should display: finding title, severity, probe name, description, reproduction steps, and any additional details. Add 'Escape' or 'q' binding on the modal to close it (destroy the widget and re-render). Implement focus management: findings-table should be focused by default, modal takes focus when shown. Use screen.append/screen.remove or widget.show/hide for modal visibility. Store currently selected finding index to retrieve full finding data for detail view.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test q and Ctrl-c both exit the application. Verify Enter on selected finding opens detail modal. Test Escape/q closes modal and returns focus to findings table. Verify j/k navigation continues working after closing modal. Test modal displays all finding fields correctly.",
             "parentId": "undefined"
           },
@@ -612,7 +612,7 @@
               4
             ],
             "details": "Implement `run-dashboard [config probe-fn]` as the main entry point. Check TTY with `(.-isTTY js/process.stdout)` - if false, skip TUI creation and use headless mode. For TUI mode: create UI, bind quit keys, call probe-fn with callbacks `{:on-finding (partial add-finding ui) :on-status (partial update-probe-status ui)}`, then call `(.render screen)`. For headless mode: print findings to stdout as they arrive using simple text format (JSON or formatted text per config). Use log-box's `.log` method to add timestamped log entries during probe execution. Handle probe completion: update log with summary, optionally exit or wait for user 'q'. Consider using core.async channels if probe-fn is async, or accept callback-based architecture. Add try-catch around TUI initialization to gracefully fall back if terminal doesn't support features.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test TUI renders when running in interactive terminal. Verify headless mode activates when piping output (echo | npm run probe). Test findings and status updates appear in real-time during probe execution. Verify log panel shows timestamped progress messages. Test graceful exit after probes complete. Test error handling when TUI fails to initialize.",
             "parentId": "undefined"
           }
