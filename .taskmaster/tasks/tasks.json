@@ -260,7 +260,7 @@
           "1",
           "2"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -268,9 +268,10 @@
             "description": "Build a configurable endpoint discovery system that identifies user-facing input fields across API endpoints, supporting both static configuration and pattern-based discovery.",
             "dependencies": [],
             "details": "Create the `discover-endpoints` function in `src/shipshape/probes/input.cljs` that:\n\n1. Reads endpoint definitions from probe config (primary method for reliability)\n2. Supports endpoint format: `{:method :post/:put/:get :path \"/api/...\" :fields [:field1 :field2] :content-type \"application/json\"}`\n3. Optionally crawls common REST API patterns (`/api/*`, `/v1/*`) if auto-discovery enabled\n4. Identifies input field types: JSON body fields, query parameters, form data, URL path segments\n5. Returns normalized endpoint map with method, path, fields, and content-type\n6. Filters endpoints to only those accepting user input (POST, PUT, PATCH primarily)\n\nConfig structure:\n```clojure\n{:endpoints [{:method :post :path \"/api/messages\" :fields [:content :title]}\n             {:method :put :path \"/api/profile\" :fields [:name :bio]}]\n :auto-discover false\n :auth-required true}\n```\n\nIntegrate with http.cljs from Task 2 for authenticated endpoint access.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test with mock config containing various endpoint types. Verify correct field extraction for JSON, form-data, and query param inputs. Test auto-discovery against mock server if enabled. Verify authentication token is properly passed to discovery requests.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:21.992Z"
           },
           {
             "id": 2,
@@ -280,9 +281,10 @@
               1
             ],
             "details": "Implement `test-xss` function that:\n\n1. **Payload injection**: Submit each XSS payload from `xss-payloads` vector to target field\n2. **Reflected XSS detection**: Check immediate response body for unescaped payload reflection\n3. **Stored XSS detection**: Make subsequent GET request to retrieve the data, check if payload persists unescaped\n4. **Detection logic**:\n   - Check if payload appears verbatim (not HTML-encoded)\n   - Look for `<script`, `onerror=`, `javascript:` patterns in response\n   - Compare input payload with output - if identical, XSS present\n5. **Context-aware detection**: Track whether payload in HTML body, attribute, or JavaScript context\n\nCreate finding with:\n```clojure\n{:type :xss\n :subtype :stored/:reflected\n :severity (if stored? :high :medium)\n :field field-name\n :payload payload-used\n :endpoint endpoint-path\n :evidence response-snippet\n :repro-steps [\"curl command with payload\"]}\n```\n\nHandle both JSON and HTML response content types.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test against endpoint that reflects input without encoding (reflected XSS). Test against endpoint that stores and returns unescaped content (stored XSS). Verify proper severity assignment (high for stored, medium for reflected). Test payloads with special characters that might break JSON formatting.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:21.994Z"
           },
           {
             "id": 3,
@@ -292,9 +294,10 @@
               1
             ],
             "details": "Implement `test-sqli` function with three detection methods:\n\n1. **Error-based detection**:\n   - Submit SQLi payloads and scan response for DB error patterns\n   - Match: `SQL syntax`, `mysql_`, `pg_`, `sqlite`, `ORA-`, `SQLSTATE`, `syntax error`\n   - Check HTTP 500 responses for error disclosure\n\n2. **UNION-based detection**:\n   - Attempt UNION SELECT with varying column counts\n   - Check if injected data appears in response\n\n3. **Blind/timing-based detection**:\n   - Submit timing payload: `' OR SLEEP(3)--` or `'; WAITFOR DELAY '0:0:3'--`\n   - Measure response time delta (>2.5s indicates SQLi)\n   - Compare against baseline request time\n\n4. **Payload variations**: Test with different quote styles, comment formats\n\nCreate finding with:\n```clojure\n{:type :sql-injection\n :detection-method :error-based/:union/:blind-timing\n :severity :critical\n :field field-name\n :payload payload-used\n :evidence error-message-or-timing-delta\n :repro-steps [\"curl command\"]}\n```\n\nAll SQLi findings are critical severity regardless of detection method.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test error-based detection against endpoint returning raw DB errors. Test timing detection with mock endpoint that has actual delay. Verify timing threshold avoids false positives on slow endpoints. Test with parameterized queries (should not trigger). Measure and set appropriate baseline for timing comparison.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:21.996Z"
           },
           {
             "id": 4,
@@ -304,9 +307,10 @@
               1
             ],
             "details": "Implement `test-length-limits` function:\n\n1. **Progressive size testing**:\n   - Generate test strings at sizes: 100, 1000, 10000, 100000, 1000000 chars\n   - Use repeating pattern for easy verification: `(apply str (repeat n \"A\"))`\n\n2. **Response analysis**:\n   - **Proper rejection**: 400/413 status with clear error message (PASS)\n   - **Silent truncation**: 200 status but data shortened (finding: medium)\n   - **Full acceptance of oversized**: 200 status with full data stored (finding: low-medium)\n   - **Server error/crash**: 500 status or timeout (finding: high)\n\n3. **Truncation detection**: Compare stored data length vs submitted length\n\n4. **Memory/timeout detection**: Set reasonable timeout, flag if exceeded\n\nCreate finding with:\n```clojure\n{:type :length-validation\n :subtype :missing/:truncation/:crash\n :severity (case subtype :crash :high :truncation :medium :missing :low)\n :field field-name\n :tested-size size-in-chars\n :accepted-size actual-stored-size\n :endpoint endpoint-path\n :repro-steps [\"curl with large payload\"]}\n```",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test against endpoint with known 255-char limit (should reject at 1000). Test against endpoint with no limit (should accept all). Test truncation detection accuracy. Verify timeout handling doesn't cause false positives. Test memory-safe string generation for 1MB payloads.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:21.998Z"
           },
           {
             "id": 5,
@@ -314,9 +318,10 @@
             "description": "Build payload encoding utilities that properly escape special characters for different content types (JSON, form-data, query params) and generate accurate reproduction curl commands.",
             "dependencies": [],
             "details": "Create encoding utilities in `src/shipshape/probes/input.cljs`:\n\n1. **`encode-payload` multimethod** by content-type:\n   - JSON body: Escape quotes, backslashes, control chars in string values\n   - Form-data: URL-encode (`%3C` for `<`, `%22` for `\"`, etc.)\n   - Query params: URL-encode with `encodeURIComponent` equivalent\n   - Raw/text: No encoding (for edge case testing)\n\n2. **`format-request-body`**: Build proper request body structure\n   ```clojure\n   (format-request-body :json {:field \"value\"}) => \"{\\\"field\\\":\\\"value\\\"}\"\n   (format-request-body :form {:field \"<script>\"}) => \"field=%3Cscript%3E\"\n   ```\n\n3. **`generate-curl-command`**: Create reproducible curl for findings\n   ```clojure\n   (generate-curl-command {:method :post :path \"/api/msg\" :body {...} :headers {...}})\n   => \"curl -X POST 'http://target/api/msg' -H 'Content-Type: application/json' -d '{...}'\"\n   ```\n\n4. Handle multi-byte characters (UTF-8) correctly\n5. Preserve payload integrity - encoding must be reversible for verification",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test JSON encoding with payloads containing quotes and backslashes. Test URL encoding preserves XSS payload structure when decoded. Verify generated curl commands are valid and executable. Test with Unicode characters in payloads. Round-trip test: encode then decode should match original.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.008Z"
           },
           {
             "id": 6,
@@ -330,14 +335,16 @@
               5
             ],
             "details": "Implement `run-probe` function as the main entry point:\n\n1. **Orchestration flow**:\n   ```clojure\n   (defn run-probe [config token]\n     (let [endpoints (discover-endpoints config)\n           findings (atom [])]\n       (doseq [endpoint endpoints\n               field (:fields endpoint)]\n         ;; Run all test types per field\n         (swap! findings concat (test-xss config endpoint field token))\n         (swap! findings concat (test-sqli config endpoint field token))\n         (swap! findings concat (test-length-limits config endpoint field token)))\n       @findings))\n   ```\n\n2. **Severity assignment rules**:\n   - SQL injection: always `:critical`\n   - Stored XSS: `:high`\n   - Reflected XSS: `:medium`\n   - Length validation crash: `:high`\n   - Length validation missing: `:low`\n   - Length truncation: `:medium`\n\n3. **Progress tracking**: Log current endpoint/field being tested\n4. **Error handling**: Catch per-test failures, continue testing other fields\n5. **Rate limiting**: Optional delay between requests to avoid overwhelming target\n6. **Finding deduplication**: Group similar findings (same vuln type + endpoint)\n7. **Return findings** in standard format compatible with report generation (Task 7)\n\nIntegrate with http.cljs for authenticated requests using provided token.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test full probe run against mock server with known vulnerabilities. Verify all endpoint/field combinations are tested. Test error recovery when one endpoint fails. Verify severity assignment matches guidelines. Test finding deduplication logic. Verify output format matches Task 7 report input requirements.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.009Z"
           }
         ],
         "complexity": 7,
         "recommendedSubtasks": 6,
-        "expansionPrompt": "Break down into: (1) endpoint discovery/enumeration module, (2) XSS payload testing with stored vs reflected detection, (3) SQL injection testing with error-based and timing detection, (4) length validation testing with progressive size probing, (5) proper URL encoding and request formatting for payloads, (6) run-probe orchestration with severity assignment based on exploitability. Depends on http.cljs from Task 2."
+        "expansionPrompt": "Break down into: (1) endpoint discovery/enumeration module, (2) XSS payload testing with stored vs reflected detection, (3) SQL injection testing with error-based and timing detection, (4) length validation testing with progressive size probing, (5) proper URL encoding and request formatting for payloads, (6) run-probe orchestration with severity assignment based on exploitability. Depends on http.cljs from Task 2.",
+        "updatedAt": "2026-05-21T19:58:22.009Z"
       },
       {
         "id": "5",
@@ -420,7 +427,7 @@
           "1",
           "2"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -428,9 +435,10 @@
             "description": "Build the CORS testing function that sends requests with malicious Origin headers and analyzes Access-Control-Allow-Origin responses for security misconfigurations.",
             "dependencies": [],
             "details": "Create the `test-cors` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Sends HTTP request to target with `Origin: https://evil.com` header\n2. Extracts `Access-Control-Allow-Origin` response header\n3. Detects and flags these misconfigurations:\n   - Wildcard `*` (severity: high) - allows any origin\n   - Origin reflection of `https://evil.com` (severity: critical) - reflects arbitrary origins\n   - Missing header with credentials allowed (severity: medium)\n4. Also checks `Access-Control-Allow-Credentials` header interaction\n5. Tests multiple endpoints: `/api/health`, `/api/login`, and any discovered API routes\n6. Returns finding with reproduction curl command showing the exact request/response\n\nUse the http.cljs wrapper from Task 2 for making requests.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against server returning `Access-Control-Allow-Origin: *` - verify high severity finding\n2. Test against server reflecting arbitrary origin - verify critical severity finding\n3. Test against server with properly restricted CORS - verify no finding\n4. Test against server with no CORS headers - verify appropriate handling\n5. Verify repro-steps include exact curl command with -H 'Origin: https://evil.com'",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.012Z"
           },
           {
             "id": 2,
@@ -440,9 +448,10 @@
               1
             ],
             "details": "Create the `test-csp` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Fetches target pages and extracts `Content-Security-Policy` and `Content-Security-Policy-Report-Only` headers\n2. Parses CSP directive format: `directive-name source-list; directive-name source-list`\n3. Detects and flags these issues:\n   - Missing CSP header entirely (severity: medium)\n   - `'unsafe-inline'` in script-src or style-src (severity: high) - enables XSS\n   - `'unsafe-eval'` in script-src (severity: high) - enables eval-based attacks\n   - Wildcard `*` in script-src or default-src (severity: high)\n   - `data:` URI in script-src (severity: medium)\n   - Missing `frame-ancestors` directive (severity: low) - clickjacking risk\n4. Build a CSP parser function that handles the semicolon-separated, space-delimited format\n5. Return findings with the specific unsafe directive highlighted and remediation guidance",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test with CSP containing `'unsafe-inline'` - verify high severity finding\n2. Test with CSP containing `'unsafe-eval'` - verify high severity finding\n3. Test with CSP containing `script-src *` - verify high severity finding\n4. Test with secure CSP (nonce-based) - verify no finding\n5. Test with missing CSP header - verify medium severity finding\n6. Test CSP parser handles multi-directive policies correctly",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.013Z"
           },
           {
             "id": 3,
@@ -452,9 +461,10 @@
               1
             ],
             "details": "Create the `test-secrets-exposure` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Downloads client-side JavaScript bundles from common paths: `/bundle.js`, `/main.js`, `/app.js`, `/static/js/*.js`\n2. Greps bundle content for sensitive patterns:\n   - API keys: `API_KEY`, `APIKEY`, `api_key`, `apiKey`\n   - Secrets: `SECRET`, `SECRET_KEY`, `PRIVATE_KEY`\n   - Credentials: `PASSWORD`, `PASSWD`, `credential`\n   - Tokens: `token=`, `Bearer `, `JWT`, `access_token`\n   - AWS: `AKIA[A-Z0-9]{16}`, `aws_secret_access_key`\n3. Checks for exposed environment files:\n   - `GET /.env` - should return 404, not file contents\n   - `GET /.env.local`, `/.env.production`, `/.env.development`\n4. Checks for exposed config endpoints: `/config.json`, `/settings.json`\n5. Uses regex patterns with word boundaries to reduce false positives\n6. Returns findings with the matched pattern context (surrounding 50 chars) but redacts actual secret values",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against bundle containing planted `API_KEY=test123` - verify detection\n2. Test against bundle with minified code containing secrets - verify detection\n3. Test .env file exposure - verify finding when .env is accessible\n4. Test false positive handling - common words like 'token' in comments should not trigger\n5. Verify redaction works - actual secret values are not included in finding output",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.014Z"
           },
           {
             "id": 4,
@@ -464,9 +474,10 @@
               1
             ],
             "details": "Create the `test-rate-limiting` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Identifies sensitive endpoints to test:\n   - `/api/login`, `/api/auth/login` - authentication endpoints\n   - `/api/password-reset`, `/api/forgot-password` - password recovery\n   - `/api/register`, `/api/signup` - registration\n   - Any endpoints discovered during scan\n2. For each endpoint, sends 100 requests in rapid succession:\n   - Use Promise.all or equivalent for concurrent requests\n   - Track timing between requests (should see delays if rate limited)\n   - Count response status codes\n3. Detects rate limiting presence by:\n   - HTTP 429 (Too Many Requests) responses\n   - HTTP 503 with retry-after header\n   - Increasing response times indicating throttling\n   - Account lockout responses\n4. Test both HTTP endpoints and WebSocket connections (if applicable)\n5. Generate finding (severity: medium) if no rate limiting detected on auth endpoints\n6. Include request count and timing data in finding details\n7. Clean up: ensure test doesn't leave account locked",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against endpoint with rate limiting (returns 429 after N requests) - verify no finding\n2. Test against endpoint without rate limiting (all 100 return 200/401) - verify medium severity finding\n3. Test detection of soft rate limiting (increasing delays)\n4. Verify test handles connection errors gracefully during rapid-fire\n5. Test WebSocket rate limiting detection\n6. Verify finding includes request count and timing metrics",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.015Z"
           },
           {
             "id": 5,
@@ -476,14 +487,16 @@
               1
             ],
             "details": "Create the `test-error-verbosity` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Triggers various error conditions:\n   - 404 errors: request non-existent paths like `/api/nonexistent-route-xyz`\n   - 500 errors: send malformed JSON body, invalid content-type\n   - Input validation errors: send oversized fields, type mismatches, SQL injection attempts\n   - Database errors: attempt to trigger constraint violations\n2. Analyze error responses for sensitive information patterns:\n   - Stack traces: `at /`, `Error:`, `.js:`, `.ts:`, `line \\d+`\n   - SQL fragments: `SELECT`, `INSERT`, `UPDATE`, `pg_`, `mysql_`, `sqlite`\n   - File paths: `/Users/`, `/home/`, `/var/`, `/app/`, `C:\\\\`\n   - Internal IPs: `10.0.`, `192.168.`, `172.1[6-9].`, `172.2[0-9].`, `172.3[0-1].`, `127.0.0.1`\n   - Framework details: `Express`, `Koa`, `NestJS`, `Django`, `Rails`\n   - Environment info: `NODE_ENV`, `DEBUG`, `development`\n3. For each leaked detail, create finding (severity: medium-high depending on information type)\n4. Include the sanitized error response snippet showing what was leaked\n5. Provide remediation: use generic error messages in production",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against server returning stack trace in 500 error - verify high severity finding\n2. Test against server leaking SQL in error - verify high severity finding\n3. Test against server leaking file paths - verify medium severity finding\n4. Test against server with generic error messages - verify no finding\n5. Test detection of internal IP addresses in error responses\n6. Verify findings include the specific pattern detected and remediation steps",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.016Z"
           }
         ],
         "complexity": 6,
         "recommendedSubtasks": 5,
-        "expansionPrompt": "Break down into: (1) test-cors for Origin header reflection and wildcard detection, (2) test-csp for header parsing and unsafe-inline/unsafe-eval detection, (3) test-secrets-exposure for client bundle and .env grep, (4) test-rate-limiting with rapid-fire request testing (100 requests), (5) test-error-verbosity for stack trace and internal path detection in error responses. Depends on http.cljs from Task 2."
+        "expansionPrompt": "Break down into: (1) test-cors for Origin header reflection and wildcard detection, (2) test-csp for header parsing and unsafe-inline/unsafe-eval detection, (3) test-secrets-exposure for client bundle and .env grep, (4) test-rate-limiting with rapid-fire request testing (100 requests), (5) test-error-verbosity for stack trace and internal path detection in error responses. Depends on http.cljs from Task 2.",
+        "updatedAt": "2026-05-21T19:58:22.016Z"
       },
       {
         "id": "7",
@@ -552,7 +565,7 @@
           "1",
           "7"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -560,9 +573,10 @@
             "description": "Implement create-screen and create-layout functions that set up the neo-blessed screen with a three-panel structure: probe status panel (30% left), findings table (70% right), and log output (20% bottom).",
             "dependencies": [],
             "details": "Create `src/shipshape/tui/dashboard.cljs` with proper ClojureScript/JS interop for neo-blessed. Implement `create-screen` using `blessed/screen` with smartCSR and title options. Implement `create-layout` that creates three panel boxes with correct positioning: probe-box (30% width, 80% height, left:0), findings-table using `blessed/listtable` (70% width, 80% height, right:0), and log-box using `blessed/log` (100% width, 20% height, bottom:0). All panels need border type 'line' and appropriate labels. Return a map containing {:screen :probes :findings :log}. Use #js literals for JS object construction. Handle neo-blessed's CommonJS module export properly with nbb's require semantics.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test that screen renders without errors. Verify layout renders all three panels at correct proportions. Test on multiple terminal sizes (80x24, 120x40, 200x60) to confirm percentage-based sizing works. Verify borders and labels display correctly.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.019Z"
           },
           {
             "id": 2,
@@ -572,9 +586,10 @@
               1
             ],
             "details": "Implement `update-probe-status [ui probe-name status]` function that updates the probe-box content. Use neo-blessed's content API to set/update the probe list. Design a visual format: prefix each probe name with a status indicator (e.g., '○ pending' gray, '◉ running' yellow/animated, '✓ done' green, '✗ error' red). Use neo-blessed's tags feature (parseTags: true in box options) for color formatting: `{gray-fg}○ pending{/}`, `{yellow-fg}◉ running{/}`, `{green-fg}✓ done{/}`, `{red-fg}✗ error{/}`. Maintain internal probe state as a ClojureScript atom and re-render the full list on each update. Call `(.render (:screen ui))` after content changes.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test each status transition visually displays correct color and symbol. Verify multiple probes can be tracked independently. Test rapid status updates don't cause rendering glitches. Test state transitions: pending->running->done and pending->running->error.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.020Z"
           },
           {
             "id": 3,
@@ -584,9 +599,10 @@
               1
             ],
             "details": "Implement `add-finding [ui finding]` that adds rows to the listtable widget. Finding rows should show: [severity] [probe] [title] format. Configure listtable with style options for severity colors using neo-blessed's style.cell configuration. Since listtable uses setData/setRows API expecting a 2D array including headers, maintain findings state in an atom and rebuild the full data array on each add. First row is headers: ['Severity', 'Probe', 'Title']. Color code severity using neo-blessed's tag syntax in cell content. Configure listtable options: {keys: true, vi: true, scrollable: true, mouse: true} for navigation support. Handle selection highlighting with style.selected. Store finding data associated with each row for detail view access.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test adding findings with each severity level shows correct colors. Verify scrolling works with j/k keys when listtable is focused. Test with 100+ findings to verify scroll performance. Verify row selection highlighting works. Test that findings data is correctly associated with rows.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.021Z"
           },
           {
             "id": 4,
@@ -597,9 +613,10 @@
               3
             ],
             "details": "Use screen.key() API to bind global shortcuts: `(.key screen #js [\"q\" \"C-c\"] #(js/process.exit 0))`. For the detail view: create a modal box widget (blessed/box) that appears centered (50% width/height, centered positioning) when Enter is pressed on a selected finding. The modal should display: finding title, severity, probe name, description, reproduction steps, and any additional details. Add 'Escape' or 'q' binding on the modal to close it (destroy the widget and re-render). Implement focus management: findings-table should be focused by default, modal takes focus when shown. Use screen.append/screen.remove or widget.show/hide for modal visibility. Store currently selected finding index to retrieve full finding data for detail view.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test q and Ctrl-c both exit the application. Verify Enter on selected finding opens detail modal. Test Escape/q closes modal and returns focus to findings table. Verify j/k navigation continues working after closing modal. Test modal displays all finding fields correctly.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.022Z"
           },
           {
             "id": 5,
@@ -612,14 +629,16 @@
               4
             ],
             "details": "Implement `run-dashboard [config probe-fn]` as the main entry point. Check TTY with `(.-isTTY js/process.stdout)` - if false, skip TUI creation and use headless mode. For TUI mode: create UI, bind quit keys, call probe-fn with callbacks `{:on-finding (partial add-finding ui) :on-status (partial update-probe-status ui)}`, then call `(.render screen)`. For headless mode: print findings to stdout as they arrive using simple text format (JSON or formatted text per config). Use log-box's `.log` method to add timestamped log entries during probe execution. Handle probe completion: update log with summary, optionally exit or wait for user 'q'. Consider using core.async channels if probe-fn is async, or accept callback-based architecture. Add try-catch around TUI initialization to gracefully fall back if terminal doesn't support features.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test TUI renders when running in interactive terminal. Verify headless mode activates when piping output (echo | npm run probe). Test findings and status updates appear in real-time during probe execution. Verify log panel shows timestamped progress messages. Test graceful exit after probes complete. Test error handling when TUI fails to initialize.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:58:22.024Z"
           }
         ],
         "complexity": 7,
         "recommendedSubtasks": 5,
-        "expansionPrompt": "Break down into: (1) create-screen and basic layout with three-panel structure (probes, findings, log), (2) probe status panel with pending/running/done/error states, (3) findings table with severity color-coding and scrollable list, (4) keyboard navigation (q=quit, j/k=scroll, Enter=detail view), (5) real-time update integration and headless mode fallback detection. neo-blessed API usage requires careful ClojureScript interop."
+        "expansionPrompt": "Break down into: (1) create-screen and basic layout with three-panel structure (probes, findings, log), (2) probe status panel with pending/running/done/error states, (3) findings table with severity color-coding and scrollable list, (4) keyboard navigation (q=quit, j/k=scroll, Enter=detail view), (5) real-time update integration and headless mode fallback detection. neo-blessed API usage requires careful ClojureScript interop.",
+        "updatedAt": "2026-05-21T19:58:22.024Z"
       },
       {
         "id": "9",
@@ -855,9 +874,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T19:28:37.347Z",
+      "lastModified": "2026-05-21T19:58:22.024Z",
       "taskCount": 11,
-      "completedCount": 5,
+      "completedCount": 8,
       "tags": [
         "master"
       ]
