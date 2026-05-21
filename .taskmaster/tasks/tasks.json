@@ -420,7 +420,7 @@
           "1",
           "2"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -428,7 +428,7 @@
             "description": "Build the CORS testing function that sends requests with malicious Origin headers and analyzes Access-Control-Allow-Origin responses for security misconfigurations.",
             "dependencies": [],
             "details": "Create the `test-cors` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Sends HTTP request to target with `Origin: https://evil.com` header\n2. Extracts `Access-Control-Allow-Origin` response header\n3. Detects and flags these misconfigurations:\n   - Wildcard `*` (severity: high) - allows any origin\n   - Origin reflection of `https://evil.com` (severity: critical) - reflects arbitrary origins\n   - Missing header with credentials allowed (severity: medium)\n4. Also checks `Access-Control-Allow-Credentials` header interaction\n5. Tests multiple endpoints: `/api/health`, `/api/login`, and any discovered API routes\n6. Returns finding with reproduction curl command showing the exact request/response\n\nUse the http.cljs wrapper from Task 2 for making requests.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against server returning `Access-Control-Allow-Origin: *` - verify high severity finding\n2. Test against server reflecting arbitrary origin - verify critical severity finding\n3. Test against server with properly restricted CORS - verify no finding\n4. Test against server with no CORS headers - verify appropriate handling\n5. Verify repro-steps include exact curl command with -H 'Origin: https://evil.com'",
             "parentId": "undefined"
           },
@@ -440,7 +440,7 @@
               1
             ],
             "details": "Create the `test-csp` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Fetches target pages and extracts `Content-Security-Policy` and `Content-Security-Policy-Report-Only` headers\n2. Parses CSP directive format: `directive-name source-list; directive-name source-list`\n3. Detects and flags these issues:\n   - Missing CSP header entirely (severity: medium)\n   - `'unsafe-inline'` in script-src or style-src (severity: high) - enables XSS\n   - `'unsafe-eval'` in script-src (severity: high) - enables eval-based attacks\n   - Wildcard `*` in script-src or default-src (severity: high)\n   - `data:` URI in script-src (severity: medium)\n   - Missing `frame-ancestors` directive (severity: low) - clickjacking risk\n4. Build a CSP parser function that handles the semicolon-separated, space-delimited format\n5. Return findings with the specific unsafe directive highlighted and remediation guidance",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test with CSP containing `'unsafe-inline'` - verify high severity finding\n2. Test with CSP containing `'unsafe-eval'` - verify high severity finding\n3. Test with CSP containing `script-src *` - verify high severity finding\n4. Test with secure CSP (nonce-based) - verify no finding\n5. Test with missing CSP header - verify medium severity finding\n6. Test CSP parser handles multi-directive policies correctly",
             "parentId": "undefined"
           },
@@ -452,7 +452,7 @@
               1
             ],
             "details": "Create the `test-secrets-exposure` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Downloads client-side JavaScript bundles from common paths: `/bundle.js`, `/main.js`, `/app.js`, `/static/js/*.js`\n2. Greps bundle content for sensitive patterns:\n   - API keys: `API_KEY`, `APIKEY`, `api_key`, `apiKey`\n   - Secrets: `SECRET`, `SECRET_KEY`, `PRIVATE_KEY`\n   - Credentials: `PASSWORD`, `PASSWD`, `credential`\n   - Tokens: `token=`, `Bearer `, `JWT`, `access_token`\n   - AWS: `AKIA[A-Z0-9]{16}`, `aws_secret_access_key`\n3. Checks for exposed environment files:\n   - `GET /.env` - should return 404, not file contents\n   - `GET /.env.local`, `/.env.production`, `/.env.development`\n4. Checks for exposed config endpoints: `/config.json`, `/settings.json`\n5. Uses regex patterns with word boundaries to reduce false positives\n6. Returns findings with the matched pattern context (surrounding 50 chars) but redacts actual secret values",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against bundle containing planted `API_KEY=test123` - verify detection\n2. Test against bundle with minified code containing secrets - verify detection\n3. Test .env file exposure - verify finding when .env is accessible\n4. Test false positive handling - common words like 'token' in comments should not trigger\n5. Verify redaction works - actual secret values are not included in finding output",
             "parentId": "undefined"
           },
@@ -464,7 +464,7 @@
               1
             ],
             "details": "Create the `test-rate-limiting` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Identifies sensitive endpoints to test:\n   - `/api/login`, `/api/auth/login` - authentication endpoints\n   - `/api/password-reset`, `/api/forgot-password` - password recovery\n   - `/api/register`, `/api/signup` - registration\n   - Any endpoints discovered during scan\n2. For each endpoint, sends 100 requests in rapid succession:\n   - Use Promise.all or equivalent for concurrent requests\n   - Track timing between requests (should see delays if rate limited)\n   - Count response status codes\n3. Detects rate limiting presence by:\n   - HTTP 429 (Too Many Requests) responses\n   - HTTP 503 with retry-after header\n   - Increasing response times indicating throttling\n   - Account lockout responses\n4. Test both HTTP endpoints and WebSocket connections (if applicable)\n5. Generate finding (severity: medium) if no rate limiting detected on auth endpoints\n6. Include request count and timing data in finding details\n7. Clean up: ensure test doesn't leave account locked",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against endpoint with rate limiting (returns 429 after N requests) - verify no finding\n2. Test against endpoint without rate limiting (all 100 return 200/401) - verify medium severity finding\n3. Test detection of soft rate limiting (increasing delays)\n4. Verify test handles connection errors gracefully during rapid-fire\n5. Test WebSocket rate limiting detection\n6. Verify finding includes request count and timing metrics",
             "parentId": "undefined"
           },
@@ -476,7 +476,7 @@
               1
             ],
             "details": "Create the `test-error-verbosity` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Triggers various error conditions:\n   - 404 errors: request non-existent paths like `/api/nonexistent-route-xyz`\n   - 500 errors: send malformed JSON body, invalid content-type\n   - Input validation errors: send oversized fields, type mismatches, SQL injection attempts\n   - Database errors: attempt to trigger constraint violations\n2. Analyze error responses for sensitive information patterns:\n   - Stack traces: `at /`, `Error:`, `.js:`, `.ts:`, `line \\d+`\n   - SQL fragments: `SELECT`, `INSERT`, `UPDATE`, `pg_`, `mysql_`, `sqlite`\n   - File paths: `/Users/`, `/home/`, `/var/`, `/app/`, `C:\\\\`\n   - Internal IPs: `10.0.`, `192.168.`, `172.1[6-9].`, `172.2[0-9].`, `172.3[0-1].`, `127.0.0.1`\n   - Framework details: `Express`, `Koa`, `NestJS`, `Django`, `Rails`\n   - Environment info: `NODE_ENV`, `DEBUG`, `development`\n3. For each leaked detail, create finding (severity: medium-high depending on information type)\n4. Include the sanitized error response snippet showing what was leaked\n5. Provide remediation: use generic error messages in production",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "1. Test against server returning stack trace in 500 error - verify high severity finding\n2. Test against server leaking SQL in error - verify high severity finding\n3. Test against server leaking file paths - verify medium severity finding\n4. Test against server with generic error messages - verify no finding\n5. Test detection of internal IP addresses in error responses\n6. Verify findings include the specific pattern detected and remediation steps",
             "parentId": "undefined"
           }
