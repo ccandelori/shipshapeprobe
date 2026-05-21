@@ -1,8 +1,8 @@
 (ns shipshape.report.common
-  (:require [clojure.string :as str]
-            [shipshape.severity :as sev]
-            ["node:fs" :as fs]
-            ["node:path" :as path]))
+  (:require ["node:fs" :as fs]
+            ["node:path" :as path]
+            [clojure.string :as str]
+            [shipshape.severity :as sev]))
 
 (def category-labels
   {:auth "Auth & Session"

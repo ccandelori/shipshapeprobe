@@ -14,11 +14,11 @@
 
    A finding may surface in multiple rows if its text matches multiple
    needles; this is intentional so nothing is silently dropped."
-  (:require [clojure.string :as str]
-            [shipshape.severity :as sev]
+  (:require ["node:fs" :as fs]
+            ["node:path" :as path]
+            [clojure.string :as str]
             [shipshape.report.common :as common]
-            ["node:fs" :as fs]
-            ["node:path" :as path]))
+            [shipshape.severity :as sev]))
 
 (defn- sev-label [s]
   (if s (str/upper-case (name s)) "n/a"))

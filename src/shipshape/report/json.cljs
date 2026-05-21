@@ -1,8 +1,8 @@
 (ns shipshape.report.json
-  (:require [shipshape.severity :as sev]
+  (:require ["node:fs" :as fs]
+            ["node:path" :as path]
             [shipshape.report.common :as common]
-            ["node:fs" :as fs]
-            ["node:path" :as path]))
+            [shipshape.severity :as sev]))
 
 (defn build-report
   "Pure function that bundles findings with summary stats and run-level

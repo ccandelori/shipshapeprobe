@@ -98,14 +98,23 @@
       (.toString buf "utf8"))
     (catch :default _ nil)))
 
+(defn- parse-json-safe
+  "Returns a keywordised Clojure map parsed from `s`, or nil if `s` is not
+   valid JSON. Swallows parse errors deliberately — JWT segments are
+   attacker-controlled."
+  [s]
+  (try
+    (js->clj (js/JSON.parse s) :keywordize-keys true)
+    (catch :default _ nil)))
+
 (defn decode-jwt
-  "Decodes the header and payload of a JWT. Returns {:header m :payload m}
-   or nil on parse failure."
+  "Decodes the header and payload of a JWT `token`. Returns
+   {:header m :payload m} or nil on parse failure."
   [token]
   (when (looks-jwt? token)
     (let [[h p _] (str/split token #"\.")
-          hdr (some-> h base64url->utf8 (#(try (js->clj (js/JSON.parse %) :keywordize-keys true) (catch :default _ nil))))
-          pld (some-> p base64url->utf8 (#(try (js->clj (js/JSON.parse %) :keywordize-keys true) (catch :default _ nil))))]
+          hdr (some-> h base64url->utf8 parse-json-safe)
+          pld (some-> p base64url->utf8 parse-json-safe)]
       (when (or hdr pld)
         {:header hdr :payload pld}))))
 
@@ -134,7 +143,7 @@
 
 (defn test-weak-tokens
   "Returns a vector of findings (possibly empty) for entropy/predictability
-   problems in the session token."
+   problems in the session token carried by `ctx`."
   [{:keys [target token-value]}]
   (when token-value
     (let [a (analyze-token token-value)
@@ -143,46 +152,44 @@
                 :evidence {:token-preview (truncate token-value 8)
                            :length (:length a)
                            :entropy-bits (Math/round (:entropy-bits a))
-                           :char-classes (:classes a)}}
-          findings (transient [])]
-      (when (< (:entropy-bits a) 128)
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "Session token below 128 bits of entropy"
-                        :severity (if (< (:entropy-bits a) 64) :high :medium)
-                        :description
-                        (str "The session token returned by /api/auth/login has ~"
-                             (Math/round (:entropy-bits a))
-                             " bits of Shannon entropy (< 128). Brute-forcing such "
-                             "tokens within session lifetime is feasible.")
-                        :repro [(str "POST " target "/api/auth/login with valid credentials")
-                                "Read the session_id cookie from the Set-Cookie response header"
-                                "Measure entropy of the cookie value"]
-                        :recommendation
-                        "Issue session IDs from a CSPRNG with at least 128 bits of entropy (Ship already uses crypto.randomBytes(32); verify no regressions)."}))))
-      (when (:jwt-alg-none? a)
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "JWT accepts 'alg: none'"
-                        :severity :critical
-                        :description "The session token is a JWT whose header advertises algorithm 'none', allowing forged tokens with no signature verification."
-                        :repro ["Decode the session JWT's first segment as base64url"
-                                "Confirm header.alg == \"none\""
-                                "Craft a token with arbitrary payload and the same alg; replay it"]
-                        :recommendation "Reject any token whose alg is 'none'; pin the verifier to a fixed algorithm (HS256 or RS256)."}))))
-      (when (:sequential-digits? a)
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "Session token is sequential digits"
-                        :severity :high
-                        :description "The session token is a predictable sequence of digits, trivially guessable."
-                        :repro ["Login and capture the session token"
-                                "Increment or decrement adjacent digits to forge another user's token"]
-                        :recommendation "Replace the session ID generator with a CSPRNG-backed identifier of at least 128 bits."}))))
-      (persistent! findings))))
+                           :char-classes (:classes a)}}]
+      (cond-> []
+        (< (:entropy-bits a) 128)
+        (conj (f/make-finding
+               (merge base
+                      {:title "Session token below 128 bits of entropy"
+                       :severity (if (< (:entropy-bits a) 64) :high :medium)
+                       :description
+                       (str "The session token returned by /api/auth/login has ~"
+                            (Math/round (:entropy-bits a))
+                            " bits of Shannon entropy (< 128). Brute-forcing such "
+                            "tokens within session lifetime is feasible.")
+                       :repro [(str "POST " target "/api/auth/login with valid credentials")
+                               "Read the session_id cookie from the Set-Cookie response header"
+                               "Measure entropy of the cookie value"]
+                       :recommendation
+                       "Issue session IDs from a CSPRNG with at least 128 bits of entropy (Ship already uses crypto.randomBytes(32); verify no regressions)."})))
+
+        (:jwt-alg-none? a)
+        (conj (f/make-finding
+               (merge base
+                      {:title "JWT accepts 'alg: none'"
+                       :severity :critical
+                       :description "The session token is a JWT whose header advertises algorithm 'none', allowing forged tokens with no signature verification."
+                       :repro ["Decode the session JWT's first segment as base64url"
+                               "Confirm header.alg == \"none\""
+                               "Craft a token with arbitrary payload and the same alg; replay it"]
+                       :recommendation "Reject any token whose alg is 'none'; pin the verifier to a fixed algorithm (HS256 or RS256)."})))
+
+        (:sequential-digits? a)
+        (conj (f/make-finding
+               (merge base
+                      {:title "Session token is sequential digits"
+                       :severity :high
+                       :description "The session token is a predictable sequence of digits, trivially guessable."
+                       :repro ["Login and capture the session token"
+                               "Increment or decrement adjacent digits to forge another user's token"]
+                       :recommendation "Replace the session ID generator with a CSPRNG-backed identifier of at least 128 bits."})))))))
 
 (defn- parse-max-age [s]
   (when s
@@ -202,59 +209,61 @@
       (parse-expires (:expires attrs))))
 
 (defn test-token-expiry
+  "Returns a vector of findings about session-cookie and JWT expiry on the
+   credentials in `ctx`."
   [{:keys [target token-cookie token-value]}]
   (when token-cookie
     (let [cookie-ttl (cookie-lifetime-seconds token-cookie)
           jwt (decode-jwt token-value)
           jwt-exp (get-in jwt [:payload :exp])
-          findings (transient [])
+          now-s (Math/floor (/ (js/Date.now) 1000))
           base {:category :auth :endpoint "/api/auth/login"}]
-      (cond
+      (cond-> []
         (nil? cookie-ttl)
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "Session cookie missing expiry"
-                        :severity :medium
-                        :description "The session_id cookie has neither Max-Age nor Expires; it persists for the browser session unbounded, defeating the 15-minute idle policy."
-                        :repro [(str "POST " target "/api/auth/login")
-                                "Inspect Set-Cookie for Max-Age / Expires attributes"]
-                        :recommendation "Set Max-Age to SESSION_TIMEOUT_MS / 1000 on every login response."
-                        :evidence {:cookie-attrs (:attrs token-cookie)}})))
+        (conj (f/make-finding
+               (merge base
+                      {:title "Session cookie missing expiry"
+                       :severity :medium
+                       :description "The session_id cookie has neither Max-Age nor Expires; it persists for the browser session unbounded, defeating the 15-minute idle policy."
+                       :repro [(str "POST " target "/api/auth/login")
+                               "Inspect Set-Cookie for Max-Age / Expires attributes"]
+                       :recommendation "Set Max-Age to SESSION_TIMEOUT_MS / 1000 on every login response."
+                       :evidence {:cookie-attrs (:attrs token-cookie)}})))
 
-        (> cookie-ttl 86400)
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "Session cookie lifetime exceeds 24 hours"
-                        :severity :medium
-                        :description (str "session_id cookie remains valid for " cookie-ttl " s (> 86400). Long-lived session cookies amplify token theft risk.")
-                        :repro [(str "POST " target "/api/auth/login")
-                                "Read Max-Age/Expires from Set-Cookie"]
-                        :recommendation "Cap cookie lifetime at the idle timeout (15 minutes) and refresh on activity."
-                        :evidence {:lifetime-seconds cookie-ttl}}))))
-      (when (and jwt (nil? jwt-exp))
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "JWT session token missing exp claim"
-                        :severity :high
-                        :description "The session token is a JWT without an exp claim; without server-side revocation it is valid forever."
-                        :repro ["Decode the JWT payload (base64url segment 2)"
-                                "Confirm there is no exp field"]
-                        :recommendation "Always include an exp claim and validate it on every request."}))) )
-      (when (and jwt-exp (> (- jwt-exp (Math/floor (/ (js/Date.now) 1000))) 86400))
-        (conj! findings
-               (f/make-finding
-                (merge base
-                       {:title "JWT exp claim more than 24 hours in the future"
-                        :severity :medium
-                        :description "JWT exp grants the token validity for >24 hours, which exceeds Ship's idle and absolute timeout windows."
-                        :repro ["Decode the JWT payload"
-                                "Read the exp claim"]
-                        :recommendation "Bound exp to the 15-minute idle timeout."
-                        :evidence {:exp jwt-exp}}))) )
-      (persistent! findings))))
+        (and cookie-ttl (> cookie-ttl 86400))
+        (conj (f/make-finding
+               (merge base
+                      {:title "Session cookie lifetime exceeds 24 hours"
+                       :severity :medium
+                       :description (str "session_id cookie remains valid for " cookie-ttl " s (> 86400). Long-lived session cookies amplify token theft risk.")
+                       :repro [(str "POST " target "/api/auth/login")
+                               "Read Max-Age/Expires from Set-Cookie"]
+                       :recommendation "Cap cookie lifetime at the idle timeout (15 minutes) and refresh on activity."
+                       :evidence {:lifetime-seconds cookie-ttl}})))
+
+        (and jwt (nil? jwt-exp))
+        (conj (f/make-finding
+               (merge base
+                      {:title "JWT session token missing exp claim"
+                       :severity :high
+                       :description "The session token is a JWT without an exp claim; without server-side revocation it is valid forever."
+                       :repro ["Decode the JWT payload (base64url segment 2)"
+                               "Confirm there is no exp field"]
+                       :recommendation "Always include an exp claim and validate it on every request."})))
+
+        (and jwt-exp (> (- jwt-exp now-s) 86400))
+        (conj (f/make-finding
+               (merge base
+                      {:title "JWT exp claim more than 24 hours in the future"
+                       :severity :medium
+                       :description "JWT exp grants the token validity for >24 hours, which exceeds Ship's idle and absolute timeout windows."
+                       :repro ["Decode the JWT payload"
+                               "Read the exp claim"]
+                       :recommendation "Bound exp to the 15-minute idle timeout."
+                       :evidence {:exp jwt-exp}})))))))
+
+(defn- ok-2xx? [{:keys [status]}]
+  (and (>= status 200) (< status 300)))
 
 ;; Routes pulled from /api/src/app.ts router mounts (commit cd2a401).
 ;; Every entry below is wrapped with authMiddleware and should return 401.
@@ -272,8 +281,9 @@
    {:path "/api/accountability/action-items" :method :get}])
 
 (defn test-unauth-routes
-  "Hits each protected route without a session cookie. Any 2xx is a high
-   severity finding. Returns a promise of a finding-vector."
+  "Hits each protected route without a session cookie using the target in
+   `ctx`. Any 2xx is a :high severity finding. Returns a promise of a
+   finding-vector."
   [{:keys [target]}]
   (p/let [results (p/all
                    (for [{:keys [path method]} protected-routes]
@@ -282,7 +292,7 @@
                                                  :timeout-ms 5000})]
                        (assoc resp :path path :method method))))]
     (->> results
-         (filter (fn [r] (and (>= (:status r) 200) (< (:status r) 300))))
+         (filter ok-2xx?)
          (mapv (fn [r]
                  (f/make-finding
                   {:category :auth
@@ -305,8 +315,8 @@
 
 (defn test-privilege-escalation
   "Probes for IDOR (random document UUID fetched with a regular session) and
-   admin-only deletion paths reachable as a non-admin. Returns a promise of
-   a finding-vector."
+   admin-only paths reachable as a non-admin. Requires `ctx` to carry an
+   authenticated `:jar`. Returns a promise of a finding-vector."
   [{:keys [target jar]}]
   (when jar
     (p/let [idor (http/request {:method :get
@@ -316,42 +326,40 @@
             admin-list (http/request {:method :get
                                       :url (str target "/api/admin/users")
                                       :cookie-jar jar
-                                      :timeout-ms 5000})
-            findings (transient [])]
-      (when (and (>= (:status idor) 200) (< (:status idor) 300))
-        (conj! findings
-               (f/make-finding
-                {:category :auth
-                 :endpoint "/api/documents/:id"
-                 :title "IDOR: arbitrary document UUID returned 2xx"
-                 :severity :high
-                 :description (str "GET /api/documents/" random-uuid-str
-                                   " returned HTTP " (:status idor)
-                                   " for a regular user with no expected access. "
-                                   "Indicates missing ownership/visibility check.")
-                 :repro ["Login as a non-admin user"
-                         (str "curl -b cookies.txt " target "/api/documents/<arbitrary-uuid>")
-                         "Observe 200 response despite no association"]
-                 :recommendation "Apply the existing visibility middleware to every /api/documents/:id route and assert workspace + actor membership before returning rows."
-                 :evidence {:status (:status idor)
-                            :body-preview (truncate (:body idor) 200)}})))
-      (when (and (>= (:status admin-list) 200) (< (:status admin-list) 300))
-        (conj! findings
-               (f/make-finding
-                {:category :auth
-                 :endpoint "/api/admin/users"
-                 :title "Admin route accessible to non-admin session"
-                 :severity :critical
-                 :description (str "GET /api/admin/users returned HTTP "
-                                   (:status admin-list)
-                                   " for a session that should not have super-admin rights.")
-                 :repro ["Login as a non-super-admin"
-                         (str "curl -b cookies.txt " target "/api/admin/users")
-                         "Observe 200 response with admin payload"]
-                 :recommendation "Gate /api/admin/* behind an is_super_admin guard in addition to authMiddleware."
-                 :evidence {:status (:status admin-list)
-                            :body-preview (truncate (:body admin-list) 200)}})))
-      (persistent! findings))))
+                                      :timeout-ms 5000})]
+      (cond-> []
+        (ok-2xx? idor)
+        (conj (f/make-finding
+               {:category :auth
+                :endpoint "/api/documents/:id"
+                :title "IDOR: arbitrary document UUID returned 2xx"
+                :severity :high
+                :description (str "GET /api/documents/" random-uuid-str
+                                  " returned HTTP " (:status idor)
+                                  " for a regular user with no expected access. "
+                                  "Indicates missing ownership/visibility check.")
+                :repro ["Login as a non-admin user"
+                        (str "curl -b cookies.txt " target "/api/documents/<arbitrary-uuid>")
+                        "Observe 200 response despite no association"]
+                :recommendation "Apply the existing visibility middleware to every /api/documents/:id route and assert workspace + actor membership before returning rows."
+                :evidence {:status (:status idor)
+                           :body-preview (truncate (:body idor) 200)}}))
+
+        (ok-2xx? admin-list)
+        (conj (f/make-finding
+               {:category :auth
+                :endpoint "/api/admin/users"
+                :title "Admin route accessible to non-admin session"
+                :severity :critical
+                :description (str "GET /api/admin/users returned HTTP "
+                                  (:status admin-list)
+                                  " for a session that should not have super-admin rights.")
+                :repro ["Login as a non-super-admin"
+                        (str "curl -b cookies.txt " target "/api/admin/users")
+                        "Observe 200 response with admin payload"]
+                :recommendation "Gate /api/admin/* behind an is_super_admin guard in addition to authMiddleware."
+                :evidence {:status (:status admin-list)
+                           :body-preview (truncate (:body admin-list) 200)}}))))))
 
 (defn- bootstrap-finding
   "The mandatory :info finding emitted when the probe cannot establish a

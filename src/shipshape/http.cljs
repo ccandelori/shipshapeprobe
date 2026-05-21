@@ -37,10 +37,10 @@
   (let [parts (map str/trim (str/split header-value #";"))
         [name=val & attr-parts] parts]
     (when name=val
-      (let [[name value] (str/split name=val #"=" 2)]
-        (when (and name value (not (str/blank? name)))
-          {:name (str/trim name)
-           :value value
+      (let [[cookie-name cookie-val] (str/split name=val #"=" 2)]
+        (when (and cookie-name cookie-val (not (str/blank? cookie-name)))
+          {:name (str/trim cookie-name)
+           :value cookie-val
            :attrs (parse-cookie-attrs attr-parts)})))))
 
 (defn- set-cookie-values
