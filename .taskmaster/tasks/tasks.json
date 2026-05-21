@@ -724,7 +724,7 @@
         "dependencies": [
           "9"
         ],
-        "status": "pending",
+        "status": "in-progress",
         "subtasks": [
           {
             "id": 1,
@@ -800,7 +800,8 @@
         ],
         "complexity": 8,
         "recommendedSubtasks": 6,
-        "expansionPrompt": "Break down into: (1) run security probes against live Ship instance and document initial findings, (2) select 2+ high/critical vulnerabilities for remediation based on fixability, (3) create fix-1 document with vulnerability class, reproduction, root cause analysis, and fix implementation, (4) create fix-2 document following same structure, (5) verify fixes via re-running probes and capturing before/after evidence, (6) add regression tests to Ship codebase that prevent reintroduction. Requires working Ship instance and probe tool."
+        "expansionPrompt": "Break down into: (1) run security probes against live Ship instance and document initial findings, (2) select 2+ high/critical vulnerabilities for remediation based on fixability, (3) create fix-1 document with vulnerability class, reproduction, root cause analysis, and fix implementation, (4) create fix-2 document following same structure, (5) verify fixes via re-running probes and capturing before/after evidence, (6) add regression tests to Ship codebase that prevent reintroduction. Requires working Ship instance and probe tool.",
+        "updatedAt": "2026-05-21T20:53:49.924Z"
       },
       {
         "id": "11",
@@ -879,7 +880,7 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T20:40:42.784Z",
+      "lastModified": "2026-05-21T20:53:49.924Z",
       "taskCount": 11,
       "completedCount": 9,
       "tags": [

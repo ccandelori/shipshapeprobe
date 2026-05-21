@@ -10,7 +10,11 @@
             [shipshape.probes.websocket :as websocket]))
 
 (def ^:private display-order
-  [:static-review :auth :websocket :input :deps])
+  ;; static-review runs last because its rate-limit burst against
+  ;; /api/auth/login burns Ship's actual rate-limit window (5/15min) and
+  ;; would otherwise lock out the auth/input/websocket probes that try to
+  ;; bootstrap a session.
+  [:auth :input :websocket :deps :static-review])
 
 (def registry
   "Map from category keyword to probe-fn. Each value is tagged with

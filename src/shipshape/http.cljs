@@ -91,10 +91,17 @@
                  (assoc headers "content-type" "application/json")]
     :else [body headers]))
 
-(defn- headers->map [headers]
-  (let [m (transient {})]
-    (.forEach headers (fn [v k] (assoc! m (str/lower-case k) v)))
-    (persistent! m)))
+(defn- headers->map
+  "Converts a fetch Headers object to a Clojure map keyed by lower-cased
+   header name. Uses `Headers.entries()` rather than `.forEach` because
+   `forEach`'s callback is called with three args (value, key, parent) and
+   fixed-arity ClojureScript fns silently drop iterations when the
+   underlying JS arity-check trips."
+  [headers]
+  (->> (js/Array.from (.entries headers))
+       (reduce (fn [acc pair]
+                 (assoc acc (str/lower-case (aget pair 0)) (aget pair 1)))
+               {})))
 
 (defn- normalize-headers [headers]
   (into {} (map (fn [[k v]] [(str/lower-case (name k)) v])) headers))

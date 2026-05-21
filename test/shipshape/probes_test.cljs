@@ -27,10 +27,10 @@
       (is (= #{:auth :deps} (set names))))))
 
 (deftest select-preserves-display-order
-  (testing "static-review is first, deps is last in default order"
+  (testing "auth is first, static-review is last in default order"
     (let [names (mapv (comp :probe-name meta) (probes/select nil))]
-      (is (= :static-review (first names)))
-      (is (= :deps (last names))))))
+      (is (= :auth (first names)))
+      (is (= :static-review (last names))))))
 
 (deftest select-ignores-unknown
   (testing "unknown keys in :only are silently dropped from select"
@@ -51,7 +51,8 @@
   (testing "known-categories returns the display order seq"
     (let [cats (probes/known-categories)]
       (is (= 5 (count cats)))
-      (is (= :static-review (first cats))))))
+      (is (= :auth (first cats)))
+      (is (= :static-review (last cats))))))
 
 (let [{:keys [error fail]} (run-tests 'shipshape.probes-test)]
   (js/process.exit (if (or (pos? error) (pos? fail)) 1 0)))

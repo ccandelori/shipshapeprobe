@@ -1,0 +1,1099 @@
+{
+  "generated-at": "2026-05-21T21:31:44.182Z",
+  "findings-count": 46,
+  "severity-summary": {
+    "info": 7,
+    "low": 5,
+    "medium": 2,
+    "high": 30,
+    "critical": 2
+  },
+  "max-severity": "critical",
+  "exit-code": 4,
+  "findings": [
+    {
+      "id": "F-mpg0a6o9-1",
+      "category": "websocket",
+      "title": "Skipped test-malformed-frames (no session cookie)",
+      "severity": "info",
+      "description": "Cannot run test-malformed-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
+      "timestamp": "2026-05-21T21:31:42.537Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
+      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
+    },
+    {
+      "id": "F-mpg0a6oa-2",
+      "category": "websocket",
+      "title": "Skipped test-oversized-frames (no session cookie)",
+      "severity": "info",
+      "description": "Cannot run test-oversized-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
+      "timestamp": "2026-05-21T21:31:42.538Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
+      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
+    },
+    {
+      "id": "F-mpg0a6oa-3",
+      "category": "websocket",
+      "title": "Skipped test-unexpected-message-types (no session cookie)",
+      "severity": "info",
+      "description": "Cannot run test-unexpected-message-types without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
+      "timestamp": "2026-05-21T21:31:42.538Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
+      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
+    },
+    {
+      "id": "F-mpg0a6oa-4",
+      "category": "websocket",
+      "title": "Skipped test-non-existent-doc (no session cookie)",
+      "severity": "info",
+      "description": "Cannot run test-non-existent-doc without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
+      "timestamp": "2026-05-21T21:31:42.538Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
+      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
+    },
+    {
+      "description": "Auth probe failed to log in against http://localhost:3000. Provide --login email:password or seed dev@ship.local. Reason: HTTP 403",
+      "category": "auth",
+      "repro": [
+        "POST http://localhost:3000/api/auth/login",
+        "Inspect the response body for the failure reason"
+      ],
+      "title": "auth probe could not bootstrap a session",
+      "recommendation": "Re-run with --login or run `pnpm db:seed` against the target.",
+      "id": "F-mpg0a6oj-6",
+      "severity": "info",
+      "timestamp": "2026-05-21T21:31:42.547Z",
+      "endpoint": "/api/auth/login"
+    },
+    {
+      "description": "Input probe could not authenticate against http://localhost:3000 (HTTP 403). Stored-XSS and length probes were skipped; reflected-XSS and SQLi probes still ran (those endpoints will return 401 without a session, yielding no findings).",
+      "category": "input",
+      "repro": [
+        "POST http://localhost:3000/api/auth/login with the configured credentials",
+        "Inspect the response body for the failure reason"
+      ],
+      "title": "input probe could not bootstrap a session - write-tests skipped",
+      "recommendation": "Re-run with --login email:password against a target seeded with credentials.",
+      "id": "F-mpg0a6og-5",
+      "severity": "info",
+      "timestamp": "2026-05-21T21:31:42.544Z",
+      "endpoint": "/api/auth/login"
+    },
+    {
+      "description": "Without a reporting endpoint, CSP violations are invisible. Add report-uri (legacy) or report-to so policy regressions surface.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect Content-Security-Policy header"
+      ],
+      "evidence": {
+        "directives": [
+          "default-src"
+        ]
+      },
+      "title": "CSP: no report-uri or report-to directive",
+      "recommendation": "Serve a strict default-src 'self' policy, replace 'unsafe-inline' with nonces or hashes, drop 'unsafe-eval', and attach a report-uri or report-to endpoint so violations are observable.",
+      "id": "F-mpg0a6oj-7",
+      "severity": "info",
+      "timestamp": "2026-05-21T21:31:42.547Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "X-Frame-Options should be DENY or SAMEORIGIN; actual: nil. Clickjacking via iframe embedding is otherwise unrestricted. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect security-relevant response headers"
+      ],
+      "evidence": {
+        "x-frame-options": null
+      },
+      "title": "Header: X-Frame-Options missing or weak",
+      "recommendation": "Set this header on every HTML response from the API and the static host.",
+      "id": "F-mpg0a6om-8",
+      "severity": "low",
+      "timestamp": "2026-05-21T21:31:42.550Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "X-Content-Type-Options should be 'nosniff'; actual: nil. Without it browsers may MIME-sniff responses into executable types. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect security-relevant response headers"
+      ],
+      "evidence": {
+        "x-content-type-options": null
+      },
+      "title": "Header: X-Content-Type-Options missing",
+      "recommendation": "Set this header on every HTML response from the API and the static host.",
+      "id": "F-mpg0a6om-9",
+      "severity": "low",
+      "timestamp": "2026-05-21T21:31:42.550Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "HSTS is not advertised; a downgrade attack can strip TLS on the next visit. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect security-relevant response headers"
+      ],
+      "evidence": {
+        "strict-transport-security": null
+      },
+      "title": "Header: Strict-Transport-Security missing",
+      "recommendation": "Set this header on every HTML response from the API and the static host.",
+      "id": "F-mpg0a6om-10",
+      "severity": "low",
+      "timestamp": "2026-05-21T21:31:42.550Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "Referrer-Policy should be one of #{\"no-referrer\" \"same-origin\" \"strict-origin\" \"strict-origin-when-cross-origin\"}; actual: nil. Default browser policy leaks the full URL in cross-origin requests. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect security-relevant response headers"
+      ],
+      "evidence": {
+        "referrer-policy": null
+      },
+      "title": "Header: Referrer-Policy missing or too permissive",
+      "recommendation": "Set this header on every HTML response from the API and the static host.",
+      "id": "F-mpg0a6om-11",
+      "severity": "low",
+      "timestamp": "2026-05-21T21:31:42.550Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "Permissions-Policy is unset; sensitive browser APIs (camera, microphone, geolocation, etc.) are not constrained by allow-list. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+      "category": "static-review",
+      "repro": [
+        "curl -i http://localhost:3000/",
+        "Inspect security-relevant response headers"
+      ],
+      "evidence": {
+        "permissions-policy": null
+      },
+      "title": "Header: Permissions-Policy missing",
+      "recommendation": "Set this header on every HTML response from the API and the static host.",
+      "id": "F-mpg0a6om-12",
+      "severity": "low",
+      "timestamp": "2026-05-21T21:31:42.550Z",
+      "endpoint": "/"
+    },
+    {
+      "description": "GET /api/documents saw 0/100 HTTP 429 responses when hit with 100 parallel requests. Sensitive endpoints should throttle bursts to bound brute-force and DoS risk.",
+      "category": "static-review",
+      "repro": [
+        "Open 100 parallel GET requests against http://localhost:3000/api/documents",
+        "Observe absence (or scarcity) of HTTP 429 responses"
+      ],
+      "evidence": {
+        "endpoint": "/api/documents",
+        "method": "GET",
+        "total": 100,
+        "count-429": 0,
+        "status-histogram": {
+          "401": 100
+        },
+        "credentials": "junk: shipshapesec-probe@example.invalid"
+      },
+      "title": "Rate-limit: no HTTP 429 from sensitive endpoint under burst load",
+      "recommendation": "Apply an IP- and account-scoped rate limiter (e.g. express-rate-limit) with stricter caps on auth endpoints. Reject excess requests with 429 plus Retry-After.",
+      "id": "F-mpg0a6r7-13",
+      "severity": "medium",
+      "timestamp": "2026-05-21T21:31:42.643Z",
+      "endpoint": "/api/documents"
+    },
+    {
+      "description": "POST /api/documents responded with body content matching 'filesystem stack-trace path'. Production responses should carry only generic error messages — stack traces, database errors, and absolute paths help attackers map the runtime.",
+      "category": "static-review",
+      "repro": [
+        "curl -i -X POST -H 'content-type: application/json' --data '{not json' http://localhost:3000/api/documents",
+        "Inspect the response body for stack traces, SQL fragments, or filesystem paths"
+      ],
+      "evidence": {
+        "endpoint": "/api/documents",
+        "method": "POST",
+        "marker": "filesystem stack-trace path",
+        "body-preview": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected property name or &#39;}&#39; in JSON at position 1 (line 1 column 2)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous..."
+      },
+      "title": "Verbose-error: filesystem stack-trace path leaked by /api/documents",
+      "recommendation": "In production, return a sanitized error envelope. Route stack traces and DB errors to server-side logs only; never echo them in the response body.",
+      "id": "F-mpg0a6ri-14",
+      "severity": "medium",
+      "timestamp": "2026-05-21T21:31:42.654Z",
+      "endpoint": "/api/documents"
+    },
+    {
+      "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-75px-5xx7-5xc7). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"protobufjs\""
+      ],
+      "evidence": {
+        "package": "protobufjs",
+        "version-range": "<=7.5.5",
+        "fix-available": {
+          "name": "protobufjs",
+          "version": ">=7.5.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-75px-5xx7-5xc7"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: protobufjs",
+      "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
+      "id": "F-mpg0a7rr-15",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:43.959Z"
+    },
+    {
+      "description": "Vulnerable dependency path-to-regexp <0.1.13 (advisory: GHSA-37ch-88jc-xwx2). Fix available: path-to-regexp@>=0.1.13. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"path-to-regexp\""
+      ],
+      "evidence": {
+        "package": "path-to-regexp",
+        "version-range": "<0.1.13",
+        "fix-available": {
+          "name": "path-to-regexp",
+          "version": ">=0.1.13",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-37ch-88jc-xwx2"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: path-to-regexp",
+      "recommendation": "Upgrade path-to-regexp to >=0.1.13 or later.",
+      "id": "F-mpg0a7s0-16",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:43.968Z"
+    },
+    {
+      "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.5 (advisory: GHSA-m7jm-9gc2-mpf2). Fix available: fast-xml-parser@>=5.3.5. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"fast-xml-parser\""
+      ],
+      "evidence": {
+        "package": "fast-xml-parser",
+        "version-range": ">=5.0.0 <5.3.5",
+        "fix-available": {
+          "name": "fast-xml-parser",
+          "version": ">=5.3.5",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-m7jm-9gc2-mpf2"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: fast-xml-parser",
+      "recommendation": "Upgrade fast-xml-parser to >=5.3.5 or later.",
+      "id": "F-mpg0a7s8-17",
+      "severity": "critical",
+      "timestamp": "2026-05-21T21:31:43.976Z"
+    },
+    {
+      "description": "Vulnerable dependency picomatch >=4.0.0 <4.0.4 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=4.0.4. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"picomatch\""
+      ],
+      "evidence": {
+        "package": "picomatch",
+        "version-range": ">=4.0.0 <4.0.4",
+        "fix-available": {
+          "name": "picomatch",
+          "version": ">=4.0.4",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-c2c7-rcm5-vvqj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: picomatch",
+      "recommendation": "Upgrade picomatch to >=4.0.4 or later.",
+      "id": "F-mpg0a7sf-18",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:43.983Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=5.0.0 <5.1.8",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=5.1.8",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-7r86-cg39-jmmj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
+      "id": "F-mpg0a7so-19",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:43.992Z"
+    },
+    {
+      "description": "Vulnerable dependency fast-uri <=3.1.0 (advisory: GHSA-q3j6-qgpj-74h6). Fix available: fast-uri@>=3.1.1. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"fast-uri\""
+      ],
+      "evidence": {
+        "package": "fast-uri",
+        "version-range": "<=3.1.0",
+        "fix-available": {
+          "name": "fast-uri",
+          "version": ">=3.1.1",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-q3j6-qgpj-74h6"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: fast-uri",
+      "recommendation": "Upgrade fast-uri to >=3.1.1 or later.",
+      "id": "F-mpg0a7sv-20",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:43.999Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.7 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=5.1.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=5.0.0 <5.1.7",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=5.1.7",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-3ppc-4f35-3m26"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=5.1.7 or later.",
+      "id": "F-mpg0a7t2-21",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.006Z"
+    },
+    {
+      "description": "Vulnerable dependency picomatch <2.3.2 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=2.3.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"picomatch\""
+      ],
+      "evidence": {
+        "package": "picomatch",
+        "version-range": "<2.3.2",
+        "fix-available": {
+          "name": "picomatch",
+          "version": ">=2.3.2",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-c2c7-rcm5-vvqj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: picomatch",
+      "recommendation": "Upgrade picomatch to >=2.3.2 or later.",
+      "id": "F-mpg0a7t9-22",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.013Z"
+    },
+    {
+      "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-685m-2w69-288q). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"protobufjs\""
+      ],
+      "evidence": {
+        "package": "protobufjs",
+        "version-range": "<=7.5.5",
+        "fix-available": {
+          "name": "protobufjs",
+          "version": ">=7.5.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-685m-2w69-288q"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: protobufjs",
+      "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
+      "id": "F-mpg0a7ti-23",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.022Z"
+    },
+    {
+      "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-v9p9-hfj2-hcw8). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"undici\""
+      ],
+      "evidence": {
+        "package": "undici",
+        "version-range": ">=7.0.0 <7.24.0",
+        "fix-available": {
+          "name": "undici",
+          "version": ">=7.24.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-v9p9-hfj2-hcw8"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: undici",
+      "recommendation": "Upgrade undici to >=7.24.0 or later.",
+      "id": "F-mpg0a7tp-24",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.029Z"
+    },
+    {
+      "description": "Vulnerable dependency fast-uri <=3.1.1 (advisory: GHSA-v39h-62p7-jpjc). Fix available: fast-uri@>=3.1.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"fast-uri\""
+      ],
+      "evidence": {
+        "package": "fast-uri",
+        "version-range": "<=3.1.1",
+        "fix-available": {
+          "name": "fast-uri",
+          "version": ">=3.1.2",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-v39h-62p7-jpjc"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: fast-uri",
+      "recommendation": "Upgrade fast-uri to >=3.1.2 or later.",
+      "id": "F-mpg0a7tw-25",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.036Z"
+    },
+    {
+      "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.5.6 (advisory: GHSA-8gc5-j5rx-235r). Fix available: fast-xml-parser@>=5.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"fast-xml-parser\""
+      ],
+      "evidence": {
+        "package": "fast-xml-parser",
+        "version-range": ">=5.0.0 <5.5.6",
+        "fix-available": {
+          "name": "fast-xml-parser",
+          "version": ">=5.5.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-8gc5-j5rx-235r"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: fast-xml-parser",
+      "recommendation": "Upgrade fast-xml-parser to >=5.5.6 or later.",
+      "id": "F-mpg0a7u3-26",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.043Z"
+    },
+    {
+      "description": "Vulnerable dependency path-to-regexp >=8.0.0 <8.4.0 (advisory: GHSA-j3q9-mxjg-w52f). Fix available: path-to-regexp@>=8.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"path-to-regexp\""
+      ],
+      "evidence": {
+        "package": "path-to-regexp",
+        "version-range": ">=8.0.0 <8.4.0",
+        "fix-available": {
+          "name": "path-to-regexp",
+          "version": ">=8.4.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-j3q9-mxjg-w52f"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: path-to-regexp",
+      "recommendation": "Upgrade path-to-regexp to >=8.4.0 or later.",
+      "id": "F-mpg0a7ua-27",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.050Z"
+    },
+    {
+      "description": "Vulnerable dependency svgo >=3.0.0 <3.3.3 (advisory: GHSA-xpqw-6gx7-v673). Fix available: svgo@>=3.3.3. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"svgo\""
+      ],
+      "evidence": {
+        "package": "svgo",
+        "version-range": ">=3.0.0 <3.3.3",
+        "fix-available": {
+          "name": "svgo",
+          "version": ">=3.3.3",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-xpqw-6gx7-v673"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: svgo",
+      "recommendation": "Upgrade svgo to >=3.3.3 or later.",
+      "id": "F-mpg0a7ui-28",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.058Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.6 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=9.0.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=9.0.0 <9.0.6",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=9.0.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-3ppc-4f35-3m26"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=9.0.6 or later.",
+      "id": "F-mpg0a7up-29",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.065Z"
+    },
+    {
+      "description": "Vulnerable dependency vite >=6.0.0 <=6.4.1 (advisory: GHSA-p9ff-h696-f583). Fix available: vite@>=6.4.2. Affected features: frontend.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"vite\""
+      ],
+      "evidence": {
+        "package": "vite",
+        "version-range": ">=6.0.0 <=6.4.1",
+        "fix-available": {
+          "name": "vite",
+          "version": ">=6.4.2",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-p9ff-h696-f583"
+        ],
+        "features": [
+          "frontend"
+        ]
+      },
+      "title": "Vulnerable dependency: vite",
+      "recommendation": "Upgrade vite to >=6.4.2 or later.",
+      "id": "F-mpg0a7uw-30",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.072Z"
+    },
+    {
+      "description": "Vulnerable dependency flatted <3.4.0 (advisory: GHSA-25h7-pfq9-p65f). Fix available: flatted@>=3.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"flatted\""
+      ],
+      "evidence": {
+        "package": "flatted",
+        "version-range": "<3.4.0",
+        "fix-available": {
+          "name": "flatted",
+          "version": ">=3.4.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-25h7-pfq9-p65f"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: flatted",
+      "recommendation": "Upgrade flatted to >=3.4.0 or later.",
+      "id": "F-mpg0a7v3-31",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.079Z"
+    },
+    {
+      "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-66ff-xgx4-vchm). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"protobufjs\""
+      ],
+      "evidence": {
+        "package": "protobufjs",
+        "version-range": "<=7.5.5",
+        "fix-available": {
+          "name": "protobufjs",
+          "version": ">=7.5.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-66ff-xgx4-vchm"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: protobufjs",
+      "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
+      "id": "F-mpg0a7v9-32",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.085Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=5.0.0 <5.1.8",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=5.1.8",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-23c5-xmqv-rm74"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
+      "id": "F-mpg0a7vh-33",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.093Z"
+    },
+    {
+      "description": "Vulnerable dependency hono <4.12.4 (advisory: GHSA-q5qw-h33p-qvwr). Fix available: hono@>=4.12.4. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"hono\""
+      ],
+      "evidence": {
+        "package": "hono",
+        "version-range": "<4.12.4",
+        "fix-available": {
+          "name": "hono",
+          "version": ">=4.12.4",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-q5qw-h33p-qvwr"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: hono",
+      "recommendation": "Upgrade hono to >=4.12.4 or later.",
+      "id": "F-mpg0a7vo-34",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.100Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=9.0.0 <9.0.7",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=9.0.7",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-23c5-xmqv-rm74"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
+      "id": "F-mpg0a7vv-35",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.107Z"
+    },
+    {
+      "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-vrm6-8vpv-qv8q). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"undici\""
+      ],
+      "evidence": {
+        "package": "undici",
+        "version-range": ">=7.0.0 <7.24.0",
+        "fix-available": {
+          "name": "undici",
+          "version": ">=7.24.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-vrm6-8vpv-qv8q"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: undici",
+      "recommendation": "Upgrade undici to >=7.24.0 or later.",
+      "id": "F-mpg0a7w3-36",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.115Z"
+    },
+    {
+      "description": "Vulnerable dependency rollup >=4.0.0 <4.59.0 (advisory: GHSA-mw96-cpmx-2vgc). Fix available: rollup@>=4.59.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"rollup\""
+      ],
+      "evidence": {
+        "package": "rollup",
+        "version-range": ">=4.0.0 <4.59.0",
+        "fix-available": {
+          "name": "rollup",
+          "version": ">=4.59.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-mw96-cpmx-2vgc"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: rollup",
+      "recommendation": "Upgrade rollup to >=4.59.0 or later.",
+      "id": "F-mpg0a7wa-37",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.122Z"
+    },
+    {
+      "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-jvwf-75h9-cwgg). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"protobufjs\""
+      ],
+      "evidence": {
+        "package": "protobufjs",
+        "version-range": "<=7.5.5",
+        "fix-available": {
+          "name": "protobufjs",
+          "version": ">=7.5.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-jvwf-75h9-cwgg"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: protobufjs",
+      "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
+      "id": "F-mpg0a7wh-38",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.129Z"
+    },
+    {
+      "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-f269-vfmq-vjvj). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"undici\""
+      ],
+      "evidence": {
+        "package": "undici",
+        "version-range": ">=7.0.0 <7.24.0",
+        "fix-available": {
+          "name": "undici",
+          "version": ">=7.24.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-f269-vfmq-vjvj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: undici",
+      "recommendation": "Upgrade undici to >=7.24.0 or later.",
+      "id": "F-mpg0a7wn-39",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.135Z"
+    },
+    {
+      "description": "Vulnerable dependency flatted <=3.4.1 (advisory: GHSA-rf6f-7fwh-wjgh). Fix available: flatted@>=3.4.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"flatted\""
+      ],
+      "evidence": {
+        "package": "flatted",
+        "version-range": "<=3.4.1",
+        "fix-available": {
+          "name": "flatted",
+          "version": ">=3.4.2",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-rf6f-7fwh-wjgh"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: flatted",
+      "recommendation": "Upgrade flatted to >=3.4.2 or later.",
+      "id": "F-mpg0a7wu-40",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.142Z"
+    },
+    {
+      "description": "Vulnerable dependency protobufjs <7.5.5 (advisory: GHSA-xq3m-2v4x-88gg). Fix available: protobufjs@>=7.5.5. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"protobufjs\""
+      ],
+      "evidence": {
+        "package": "protobufjs",
+        "version-range": "<7.5.5",
+        "fix-available": {
+          "name": "protobufjs",
+          "version": ">=7.5.5",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-xq3m-2v4x-88gg"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: protobufjs",
+      "recommendation": "Upgrade protobufjs to >=7.5.5 or later.",
+      "id": "F-mpg0a7x0-41",
+      "severity": "critical",
+      "timestamp": "2026-05-21T21:31:44.148Z"
+    },
+    {
+      "description": "Vulnerable dependency lodash >=4.0.0 <=4.17.23 (advisory: GHSA-r5fr-rjxr-66jc). Fix available: lodash@>=4.18.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"lodash\""
+      ],
+      "evidence": {
+        "package": "lodash",
+        "version-range": ">=4.0.0 <=4.17.23",
+        "fix-available": {
+          "name": "lodash",
+          "version": ">=4.18.0",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-r5fr-rjxr-66jc"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: lodash",
+      "recommendation": "Upgrade lodash to >=4.18.0 or later.",
+      "id": "F-mpg0a7x7-42",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.155Z"
+    },
+    {
+      "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.6 (advisory: GHSA-jmr7-xgp7-cmfj). Fix available: fast-xml-parser@>=5.3.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"fast-xml-parser\""
+      ],
+      "evidence": {
+        "package": "fast-xml-parser",
+        "version-range": ">=5.0.0 <5.3.6",
+        "fix-available": {
+          "name": "fast-xml-parser",
+          "version": ">=5.3.6",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-jmr7-xgp7-cmfj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: fast-xml-parser",
+      "recommendation": "Upgrade fast-xml-parser to >=5.3.6 or later.",
+      "id": "F-mpg0a7xd-43",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.161Z"
+    },
+    {
+      "description": "Vulnerable dependency express-rate-limit >=8.2.0 <8.2.2 (advisory: GHSA-46wh-pxpv-q5gq). Fix available: express-rate-limit@>=8.2.2. Affected features: backend.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"express-rate-limit\""
+      ],
+      "evidence": {
+        "package": "express-rate-limit",
+        "version-range": ">=8.2.0 <8.2.2",
+        "fix-available": {
+          "name": "express-rate-limit",
+          "version": ">=8.2.2",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-46wh-pxpv-q5gq"
+        ],
+        "features": [
+          "backend"
+        ]
+      },
+      "title": "Vulnerable dependency: express-rate-limit",
+      "recommendation": "Upgrade express-rate-limit to >=8.2.2 or later.",
+      "id": "F-mpg0a7xk-44",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.168Z"
+    },
+    {
+      "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"minimatch\""
+      ],
+      "evidence": {
+        "package": "minimatch",
+        "version-range": ">=9.0.0 <9.0.7",
+        "fix-available": {
+          "name": "minimatch",
+          "version": ">=9.0.7",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-7r86-cg39-jmmj"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: minimatch",
+      "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
+      "id": "F-mpg0a7xq-45",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.174Z"
+    },
+    {
+      "description": "Vulnerable dependency @hono/node-server <1.19.10 (advisory: GHSA-wc8c-qw6v-h7f6). Fix available: @hono/node-server@>=1.19.10. Affected features: not detected in api/, web/, or shared/ source trees.",
+      "category": "deps",
+      "repro": [
+        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "pnpm audit --json",
+        "Look for entries under \"@hono/node-server\""
+      ],
+      "evidence": {
+        "package": "@hono/node-server",
+        "version-range": "<1.19.10",
+        "fix-available": {
+          "name": "@hono/node-server",
+          "version": ">=1.19.10",
+          "isSemVerMajor": false
+        },
+        "advisories": [
+          "GHSA-wc8c-qw6v-h7f6"
+        ],
+        "features": []
+      },
+      "title": "Vulnerable dependency: @hono/node-server",
+      "recommendation": "Upgrade @hono/node-server to >=1.19.10 or later.",
+      "id": "F-mpg0a7xx-46",
+      "severity": "high",
+      "timestamp": "2026-05-21T21:31:44.181Z"
+    }
+  ]
+}
