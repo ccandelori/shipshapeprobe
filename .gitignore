@@ -4,6 +4,8 @@ reports/
 *.log
 .nbb/
 .claude/worktrees/
+.clj-kondo/
+.lsp/
 
 # Logs
 logs
