@@ -2,14 +2,14 @@
   "master": {
     "tasks": [
       {
-        "id": 1,
+        "id": "1",
         "title": "Implement CLI Configuration and Core Infrastructure",
         "description": "Build the CLI argument parser, configuration module, and core data structures (severity rubric, finding schema) that all probes depend on.",
         "details": "Create three ClojureScript modules:\n\n1. `src/shipshape/config.cljs`:\n```clojure\n(ns shipshape.config)\n\n(def default-config\n  {:target \"http://localhost:3000\"\n   :ws \"ws://localhost:3000\"\n   :headless false\n   :only nil  ;; nil = run all probes\n   :out \"./reports\"\n   :ship-dir \"../ship\"\n   :login nil})  ;; email:password string or nil\n\n(defn parse-args [args]\n  ;; Parse --key value pairs from command line\n  ;; Return merged config map with defaults\n  )\n```\n\n2. `src/shipshape/severity.cljs`:\n```clojure\n(ns shipshape.severity)\n\n(def levels [:info :low :medium :high :critical])\n\n(defn severity->exit-code [max-severity]\n  (case max-severity\n    :info 1, :low 1, :medium 2, :high 3, :critical 4, 0))\n```\n\n3. `src/shipshape/finding.cljs`:\n```clojure\n(ns shipshape.finding\n  (:require [shipshape.severity :as sev]))\n\n(defn make-finding [{:keys [category title severity description repro-steps]}]\n  ;; Validate required fields and severity\n  {:category category  ;; :auth, :websocket, :input, :deps, :static-review\n   :title title\n   :severity severity\n   :description description\n   :repro-steps repro-steps  ;; vector of strings\n   :timestamp (js/Date.now)})\n```\n\nUpdate `main.cljs` to use config parser and dispatch to probes based on --only flag.",
         "testStrategy": "1. Unit test config parsing with various argument combinations\n2. Verify severity->exit-code mapping for all levels\n3. Test finding validation rejects missing required fields\n4. Integration test: run CLI with --help, verify exit code 0\n5. Test --only flag correctly filters probe categories",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -17,8 +17,10 @@
             "description": "Create the configuration module with default config map and argument parser that handles --key value pairs from command line, merging with defaults.",
             "dependencies": [],
             "details": "Create `src/shipshape/config.cljs` with:\n1. `default-config` map containing :target, :ws, :headless, :only, :out, :ship-dir, and :login keys with default values\n2. `parse-args` function that iterates through args vector, extracts --key value pairs, converts keys to keywords (strip leading --), handles boolean flags (--headless with no value), and merges parsed args with default-config\n3. Handle edge cases: unknown flags (ignore or warn), missing values for flags, type coercion for boolean :headless flag\n4. Write unit tests in `test/shipshape/config_test.cljs` covering: empty args returns defaults, single flag override, multiple flags, boolean flag handling, unknown flags ignored",
-            "status": "pending",
-            "testStrategy": "Unit tests: (1) parse-args with empty vector returns default-config, (2) parse-args with [\"--target\" \"http://example.com\"] overrides :target, (3) parse-args with [\"--headless\"] sets :headless true, (4) parse-args with multiple flags merges all, (5) parse-args preserves defaults for unspecified keys"
+            "status": "done",
+            "testStrategy": "Unit tests: (1) parse-args with empty vector returns default-config, (2) parse-args with [\"--target\" \"http://example.com\"] overrides :target, (3) parse-args with [\"--headless\"] sets :headless true, (4) parse-args with multiple flags merges all, (5) parse-args preserves defaults for unspecified keys",
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T18:27:48.157Z"
           },
           {
             "id": 2,
@@ -26,8 +28,10 @@
             "description": "Create the severity module defining severity levels vector and severity->exit-code function for CLI exit status.",
             "dependencies": [],
             "details": "Create `src/shipshape/severity.cljs` with:\n1. `levels` vector containing [:info :low :medium :high :critical] in ascending severity order\n2. `severity->exit-code` function using case statement: :info->1, :low->1, :medium->2, :high->3, :critical->4, default->0\n3. Optional helper: `severity-comparator` for sorting findings by severity\n4. Optional helper: `max-severity` to find highest severity from collection of findings\n5. Write unit tests in `test/shipshape/severity_test.cljs` covering all exit code mappings and edge cases",
-            "status": "pending",
-            "testStrategy": "Unit tests: (1) severity->exit-code returns correct code for each level (:info->1, :low->1, :medium->2, :high->3, :critical->4), (2) severity->exit-code returns 0 for unknown/nil input, (3) levels vector contains exactly 5 elements in correct order, (4) Optional: max-severity correctly identifies highest from mixed collection"
+            "status": "done",
+            "testStrategy": "Unit tests: (1) severity->exit-code returns correct code for each level (:info->1, :low->1, :medium->2, :high->3, :critical->4), (2) severity->exit-code returns 0 for unknown/nil input, (3) levels vector contains exactly 5 elements in correct order, (4) Optional: max-severity correctly identifies highest from mixed collection",
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T18:27:48.162Z"
           },
           {
             "id": 3,
@@ -37,8 +41,10 @@
               2
             ],
             "details": "Create `src/shipshape/finding.cljs` with:\n1. Require `shipshape.severity` namespace\n2. `valid-categories` set: #{:auth :websocket :input :deps :static-review}\n3. `make-finding` function accepting map with :category, :title, :severity, :description, :repro-steps\n4. Validation: assert category is in valid-categories, severity is in severity/levels, title and description are non-empty strings, repro-steps is vector of strings\n5. Return map with all fields plus :timestamp (js/Date.now)\n6. Throw descriptive error on validation failure\n7. Write unit tests in `test/shipshape/finding_test.cljs` covering valid construction and rejection of invalid inputs",
-            "status": "pending",
-            "testStrategy": "Unit tests: (1) make-finding with all valid fields returns complete map with timestamp, (2) make-finding throws on missing :title, (3) make-finding throws on invalid :category, (4) make-finding throws on invalid :severity (not in levels), (5) make-finding throws on non-vector :repro-steps, (6) make-finding accepts empty repro-steps vector"
+            "status": "done",
+            "testStrategy": "Unit tests: (1) make-finding with all valid fields returns complete map with timestamp, (2) make-finding throws on missing :title, (3) make-finding throws on invalid :category, (4) make-finding throws on invalid :severity (not in levels), (5) make-finding throws on non-vector :repro-steps, (6) make-finding accepts empty repro-steps vector",
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T18:27:48.164Z"
           },
           {
             "id": 4,
@@ -50,20 +56,26 @@
               3
             ],
             "details": "Update `src/shipshape/main.cljs` to:\n1. Require shipshape.config, shipshape.severity, and shipshape.finding namespaces\n2. In main function: call (config/parse-args (js->clj js/process.argv)) to get runtime config\n3. Define `all-probes` map: {:auth probe-auth, :websocket probe-websocket, :input probe-input, :deps probe-deps, :static-review probe-static} (stubs for now)\n4. Implement probe selection: if (:only config) is nil, run all probes; otherwise filter all-probes by comma-separated :only value\n5. Add --help flag handling: print usage and exit 0\n6. Collect findings from selected probes, compute max severity, call (js/process.exit (severity/severity->exit-code max-sev))\n7. Write integration test verifying --help exits 0 and --only filters correctly",
-            "status": "pending",
-            "testStrategy": "Integration tests: (1) Run CLI with --help, verify exit code 0 and usage printed, (2) Run with --only auth, verify only auth probe would run (check via console output or mock), (3) Run with --only \"auth,websocket\", verify both probes selected, (4) Run with no --only, verify all probes selected, (5) Verify exit code reflects max severity of findings (stub probes to return known severities)"
+            "status": "done",
+            "testStrategy": "Integration tests: (1) Run CLI with --help, verify exit code 0 and usage printed, (2) Run with --only auth, verify only auth probe would run (check via console output or mock), (3) Run with --only \"auth,websocket\", verify both probes selected, (4) Run with no --only, verify all probes selected, (5) Verify exit code reflects max severity of findings (stub probes to return known severities)",
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T18:27:48.166Z"
           }
-        ]
+        ],
+        "complexity": 4,
+        "recommendedSubtasks": 4,
+        "expansionPrompt": "Break down into: (1) config.cljs with parse-args function handling --key value pairs and merging with defaults, (2) severity.cljs with levels vector and severity->exit-code mapping, (3) finding.cljs with make-finding constructor and validation, (4) update main.cljs to integrate config parsing and --only flag dispatch. Include unit tests for each module.",
+        "updatedAt": "2026-05-21T18:27:48.166Z"
       },
       {
-        "id": 2,
+        "id": "2",
         "title": "Build Authentication and Session Probe",
         "description": "Implement probe module that tests authentication endpoints for weak session tokens, missing token expiry, unauthenticated route access, and privilege escalation.",
         "details": "Create `src/shipshape/probes/auth.cljs`:\n\n```clojure\n(ns shipshape.probes.auth\n  (:require [shipshape.finding :as f]\n            [shipshape.http :as http]))  ;; HTTP client wrapper\n\n(defn test-weak-tokens [config]\n  ;; 1. Login via /auth/login endpoint using --login creds or seeded test user\n  ;; 2. Extract session token (cookie or Authorization header)\n  ;; 3. Check token entropy (length < 32 chars, predictable patterns)\n  ;; 4. Check for JWT with 'none' algorithm vulnerability\n  )\n\n(defn test-token-expiry [config]\n  ;; 1. Obtain token\n  ;; 2. Decode JWT if applicable, check exp claim\n  ;; 3. If cookie, check Expires/Max-Age headers\n  ;; 4. Flag if > 24 hours or missing expiry\n  )\n\n(defn test-unauth-routes [config]\n  ;; 1. Hit protected endpoints without token\n  ;; 2. Check for 401/403 vs 200 responses\n  ;; Test: /api/users, /api/admin, /api/projects, etc.\n  )\n\n(defn test-privilege-escalation [config]\n  ;; 1. Login as regular user\n  ;; 2. Attempt admin-only operations (DELETE user, etc.)\n  ;; 3. Attempt IDOR: access other users' resources by ID\n  )\n\n(defn run-probe [config]\n  ;; Orchestrate all auth tests, return vector of findings\n  (let [token (http/login config)]\n    (concat\n      (test-weak-tokens config token)\n      (test-token-expiry config token)\n      (test-unauth-routes config)\n      (test-privilege-escalation config token))))\n```\n\nAlso create `src/shipshape/http.cljs` for HTTP utilities using Node's https module.",
         "testStrategy": "1. Mock HTTP responses for predictable test scenarios\n2. Test against Ship instance with known weak tokens\n3. Verify correct severity assignment (high for priv-esc, medium for weak tokens)\n4. Test with valid vs invalid credentials\n5. Verify repro-steps include exact curl commands",
         "priority": "high",
         "dependencies": [
-          1
+          "1"
         ],
         "status": "pending",
         "subtasks": [
@@ -74,7 +86,8 @@
             "dependencies": [],
             "details": "Create `src/shipshape/http.cljs` with:\n1. Require Node's https, http, and url modules via js interop\n2. `request` function accepting {:method, :url, :headers, :body, :timeout} and returning Promise resolving to {:status, :headers, :body}\n3. `parse-cookies` helper to extract Set-Cookie headers into a map\n4. `get` and `post` convenience functions wrapping `request`\n5. `login` function that POSTs to /auth/login with credentials from config, extracts and returns session token (from cookie or Authorization header)\n6. Handle both http:// and https:// URLs based on protocol\n7. Implement proper error handling for connection failures, timeouts\n8. Store cookies between requests for session persistence\n9. Support custom headers including Authorization Bearer tokens",
             "status": "pending",
-            "testStrategy": "Unit tests in test/shipshape/http_test.cljs: (1) request function returns promise with correct structure, (2) parse-cookies correctly extracts Set-Cookie headers, (3) login function calls correct endpoint with credentials, (4) HTTP vs HTTPS protocol selection works, (5) timeout handling triggers error, (6) mock server integration test for full login flow"
+            "testStrategy": "Unit tests in test/shipshape/http_test.cljs: (1) request function returns promise with correct structure, (2) parse-cookies correctly extracts Set-Cookie headers, (3) login function calls correct endpoint with credentials, (4) HTTP vs HTTPS protocol selection works, (5) timeout handling triggers error, (6) mock server integration test for full login flow",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -85,7 +98,8 @@
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-weak-tokens` function:\n1. Accept config and token as parameters\n2. Implement `calculate-entropy` helper: for string of length n with charset c, entropy = n * log2(c)\n3. Check token length < 32 characters (low entropy flag)\n4. Detect predictable patterns: sequential numbers, timestamps, base64 of simple values\n5. If token looks like JWT (three dot-separated base64 segments), decode header\n6. Check for alg: 'none' vulnerability - create token with none algorithm, send to protected endpoint\n7. Check for weak algorithms: HS256 with guessable secrets (try common secrets like 'secret', 'password')\n8. Return vector of findings using shipshape.finding/make-finding with:\n   - :category :auth\n   - :severity :medium for weak entropy, :critical for JWT none algorithm bypass\n   - :repro-steps with exact curl commands showing the vulnerability",
             "status": "pending",
-            "testStrategy": "Unit tests: (1) calculate-entropy returns correct values for known strings, (2) short tokens (< 32 chars) generate findings, (3) JWT with alg:none detected, (4) sequential/predictable patterns flagged, (5) strong tokens (256-bit random) pass without findings, (6) mock HTTP responses for JWT none algorithm test"
+            "testStrategy": "Unit tests: (1) calculate-entropy returns correct values for known strings, (2) short tokens (< 32 chars) generate findings, (3) JWT with alg:none detected, (4) sequential/predictable patterns flagged, (5) strong tokens (256-bit random) pass without findings, (6) mock HTTP responses for JWT none algorithm test",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -96,7 +110,8 @@
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-token-expiry` function:\n1. Accept config and token parameters\n2. If token is JWT: base64-decode payload, extract `exp` claim (Unix timestamp)\n3. Calculate time-to-expiry: exp - current time in seconds\n4. Flag if exp is missing (infinite session) or > 86400 seconds (24 hours)\n5. If token is from Set-Cookie header: parse Expires or Max-Age attributes\n6. `parse-cookie-expiry` helper: extract Max-Age (seconds) or parse Expires date string\n7. Flag if cookie has no expiry attributes (session cookie that never expires)\n8. Flag if expiry > 24 hours (configurable threshold in config)\n9. Return findings with:\n   - :severity :medium for > 24h expiry, :high for no expiry\n   - :description explaining the risk of long-lived sessions\n   - :repro-steps showing how to decode/inspect the token",
             "status": "pending",
-            "testStrategy": "Unit tests: (1) JWT with exp in 1 hour passes, (2) JWT with exp in 7 days generates finding, (3) JWT with no exp claim generates high severity finding, (4) Cookie with Max-Age=3600 passes, (5) Cookie with no Max-Age/Expires generates finding, (6) parse-cookie-expiry handles various date formats"
+            "testStrategy": "Unit tests: (1) JWT with exp in 1 hour passes, (2) JWT with exp in 7 days generates finding, (3) JWT with no exp claim generates high severity finding, (4) Cookie with Max-Age=3600 passes, (5) Cookie with no Max-Age/Expires generates finding, (6) parse-cookie-expiry handles various date formats",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -107,7 +122,8 @@
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-unauth-routes` function:\n1. Accept config parameter (no token - testing unauthenticated access)\n2. Define protected-endpoints vector: [\"/api/users\", \"/api/admin\", \"/api/projects\", \"/api/messages\", \"/api/profile\", \"/api/settings\"]\n3. Allow additional endpoints from config if specified\n4. For each endpoint: send GET request without Authorization header or cookies\n5. Check response status: 401 or 403 = properly protected, 200/2xx = vulnerability\n6. Also test common HTTP methods: GET, POST, PUT, DELETE\n7. Generate finding for each unprotected endpoint with:\n   - :severity :high (authentication bypass)\n   - :category :auth\n   - :title \"Unauthenticated access to [endpoint]\"\n   - :repro-steps with exact curl command\n8. Handle and report connection errors gracefully",
             "status": "pending",
-            "testStrategy": "Unit tests: (1) endpoint returning 401 generates no finding, (2) endpoint returning 200 generates high severity finding, (3) all HTTP methods tested per endpoint, (4) connection errors handled gracefully, (5) custom endpoints from config are included, (6) repro-steps contain valid curl commands"
+            "testStrategy": "Unit tests: (1) endpoint returning 401 generates no finding, (2) endpoint returning 200 generates high severity finding, (3) all HTTP methods tested per endpoint, (4) connection errors handled gracefully, (5) custom endpoints from config are included, (6) repro-steps contain valid curl commands",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -118,7 +134,8 @@
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-privilege-escalation` function:\n1. Accept config and token (regular user's session token)\n2. IDOR testing:\n   - Extract current user ID from token (if JWT) or from /api/me endpoint\n   - Generate other user IDs: current_id - 1, current_id + 1, 1, 2, 999\n   - Test accessing: /api/users/{other_id}, /api/projects/{other_id}/*, /api/messages/{other_id}\n   - Flag if 200 returned with data for resources belonging to other users\n3. Admin operation testing:\n   - Attempt DELETE /api/users/{some_id} (admin-only operation)\n   - Attempt PUT /api/users/{some_id}/role with {role: 'admin'}\n   - Attempt GET /api/admin/* endpoints\n   - Flag if any operation succeeds (200/201/204) instead of 403\n4. Generate findings with:\n   - :severity :critical for successful privilege escalation\n   - :title specifying exact escalation type (IDOR vs admin bypass)\n   - :repro-steps with exact curl commands including Authorization header",
             "status": "pending",
-            "testStrategy": "Unit tests: (1) accessing own resources generates no finding, (2) accessing other user's resource (200) generates critical finding, (3) admin endpoint returning 403 generates no finding, (4) admin endpoint returning 200 generates critical finding, (5) IDOR test covers multiple ID variations, (6) repro-steps include auth token in curl command"
+            "testStrategy": "Unit tests: (1) accessing own resources generates no finding, (2) accessing other user's resource (200) generates critical finding, (3) admin endpoint returning 403 generates no finding, (4) admin endpoint returning 200 generates critical finding, (5) IDOR test covers multiple ID variations, (6) repro-steps include auth token in curl command",
+            "parentId": "undefined"
           },
           {
             "id": 6,
@@ -133,19 +150,23 @@
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `run-probe` function:\n1. Accept config map with :target, :login (email:password), and other settings\n2. If :login provided, call http/login to obtain session token; store for subsequent tests\n3. If login fails, return single critical finding about auth endpoint failure\n4. Run all test functions in order:\n   - (test-weak-tokens config token)\n   - (test-token-expiry config token)\n   - (test-unauth-routes config) - no token intentionally\n   - (test-privilege-escalation config token)\n5. Use `concat` to aggregate all findings into single vector\n6. Filter out nil values from test functions that found nothing\n7. Add probe metadata: probe start time, probe end time, target URL\n8. Return {:probe :auth, :findings [...], :metadata {...}}\n9. Handle exceptions in individual tests gracefully - log error, continue with next test\n10. Ensure async handling works properly (all HTTP calls are Promise-based)",
             "status": "pending",
-            "testStrategy": "Integration tests: (1) run-probe returns correct structure with :probe, :findings, :metadata keys, (2) failed login returns critical finding about auth failure, (3) all four test functions are called, (4) findings from all tests are aggregated, (5) probe continues after individual test failure, (6) async Promise chain completes successfully, (7) full integration test against mock server"
+            "testStrategy": "Integration tests: (1) run-probe returns correct structure with :probe, :findings, :metadata keys, (2) failed login returns critical finding about auth failure, (3) all four test functions are called, (4) findings from all tests are aggregated, (5) probe continues after individual test failure, (6) async Promise chain completes successfully, (7) full integration test against mock server",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 7,
+        "recommendedSubtasks": 6,
+        "expansionPrompt": "Break down into: (1) http.cljs wrapper module using Node https/http modules with cookie/header handling, (2) test-weak-tokens including entropy analysis and JWT 'none' algorithm check, (3) test-token-expiry for JWT exp claim and cookie Max-Age parsing, (4) test-unauth-routes for protected endpoint enumeration and 401/403 detection, (5) test-privilege-escalation for IDOR and admin operation attempts, (6) run-probe orchestration and finding aggregation. Each subtask should include mock tests."
       },
       {
-        "id": 3,
+        "id": "3",
         "title": "Build WebSocket Validation Probe",
         "description": "Implement probe module that sends malformed, oversized, and unexpected message types to WebSocket endpoints and checks server responses.",
         "details": "Create `src/shipshape/probes/websocket.cljs`:\n\n```clojure\n(ns shipshape.probes.websocket\n  (:require [\"ws\" :as WebSocket]\n            [shipshape.finding :as f]))\n\n(defn test-malformed-json [config]\n  ;; Send syntactically invalid JSON\n  ;; Expected: clean error response, no crash\n  (let [payloads [\"{not:json}\" \"[unclosed\" \"null\" \"undefined\"]]\n    ;; Map over payloads, check responses\n    ))\n\n(defn test-unexpected-types [config]\n  ;; Send messages with wrong/missing type field\n  ;; Send binary frames when text expected\n  ;; Send empty messages\n  )\n\n(defn test-oversized-messages [config]\n  ;; Send progressively larger messages (1KB, 10KB, 100KB, 1MB, 10MB)\n  ;; Check for: rejection, crash, or silent acceptance\n  ;; Flag if > 1MB accepted without rejection\n  )\n\n(defn test-state-manipulation [config]\n  ;; Send out-of-order messages (e.g., game moves without joining)\n  ;; Send duplicate state transitions\n  ;; Check for invalid state acceptance\n  )\n\n(defn run-probe [config]\n  (let [ws-url (:ws config)]\n    (js/Promise.\n      (fn [resolve reject]\n        ;; Create WS connection with auth token if needed\n        ;; Run all tests sequentially\n        ;; Collect and resolve findings\n        ))))\n```\n\nKey implementation notes:\n- Use ws library already in package.json\n- Handle connection failures gracefully\n- Check for server crashes by monitoring connection state\n- Include reproduction steps with exact WS message payloads",
         "testStrategy": "1. Test against mock WebSocket server with known behaviors\n2. Verify crash detection when server disconnects unexpectedly\n3. Test oversized message handling at boundary sizes\n4. Verify findings include raw payloads for reproduction\n5. Test authentication required vs open endpoints",
         "priority": "high",
         "dependencies": [
-          1
+          "1"
         ],
         "status": "pending",
         "subtasks": [
@@ -156,7 +177,8 @@
             "dependencies": [],
             "details": "Implement `create-ws-connection` function that accepts config map with :ws URL and optional :auth-token. Use the 'ws' library from package.json. Handle the full connection lifecycle: open, message, error, close events. Return a promise that resolves with connection object or rejects on connection failure. Include `send-and-wait` helper that sends a message and waits for response with configurable timeout (default 5s). Add `close-connection` for cleanup. Track connection state (connecting, open, closing, closed) to support crash detection. Wrap all operations in try/catch for graceful error handling.",
             "status": "pending",
-            "testStrategy": "Test connection to valid WebSocket server succeeds. Test connection to invalid URL rejects gracefully. Test auth token is included in connection headers when provided. Test send-and-wait times out appropriately when no response. Test connection state tracking accurately reflects actual connection state."
+            "testStrategy": "Test connection to valid WebSocket server succeeds. Test connection to invalid URL rejects gracefully. Test auth token is included in connection headers when provided. Test send-and-wait times out appropriately when no response. Test connection state tracking accurately reflects actual connection state.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -167,7 +189,8 @@
             ],
             "details": "Implement `test-malformed-json` function that accepts config and ws-connection. Define payload set: `[\"{not:json}\", \"[unclosed\", \"null\", \"undefined\", \"\", \"{{nested\", \"[]\", \"{}\", \"NaN\", \"{'single':'quotes'}\"]`. For each payload: send via ws, capture response with timeout, check if connection dropped (potential crash), analyze response for information leakage (stack traces, internal paths). Generate findings using shipshape.finding/create-finding for: crash on malformed input (critical), stack trace exposure (high), missing error response (medium), verbose error details (low). Include the exact payload in reproduction steps.",
             "status": "pending",
-            "testStrategy": "Verify all 10+ payloads are sent sequentially. Test that connection drops mid-test are detected as potential crashes. Verify findings include the exact malformed payload for reproduction. Test against mock server that crashes on specific payload to verify crash detection works."
+            "testStrategy": "Verify all 10+ payloads are sent sequentially. Test that connection drops mid-test are detected as potential crashes. Verify findings include the exact malformed payload for reproduction. Test against mock server that crashes on specific payload to verify crash detection works.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -178,7 +201,8 @@
             ],
             "details": "Implement `test-unexpected-types` function. Test categories: (1) Missing type field - send valid JSON without 'type' key, (2) Invalid type values - send type=null, type=123, type=\"\", type=\"nonexistent_action\", (3) Binary frames - send ArrayBuffer/Uint8Array data when server expects text JSON, (4) Empty messages - send empty string, whitespace only, (5) Mixed frame types - text frame followed immediately by binary. For each test: monitor for crash via connection state, check if server accepts invalid message (lack of error response is a finding), detect if server processes invalid type as valid action. Create findings for: silent acceptance of invalid types (medium), crash on binary data (critical), missing input validation (medium).",
             "status": "pending",
-            "testStrategy": "Test binary frame sending works correctly with ws library. Verify each message type category is tested. Test that findings correctly categorize silent acceptance vs explicit rejection. Verify reproduction steps show exact message format including binary data as base64."
+            "testStrategy": "Test binary frame sending works correctly with ws library. Verify each message type category is tested. Test that findings correctly categorize silent acceptance vs explicit rejection. Verify reproduction steps show exact message format including binary data as base64.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -189,7 +213,8 @@
             ],
             "details": "Implement `test-oversized-messages` function. Define size progression: [1024 10240 102400 1048576 10485760] (1KB, 10KB, 100KB, 1MB, 10MB). For each size: generate valid JSON payload with 'data' field containing repeated character string of target size, send message, monitor connection state during and after send, track response time, detect if message was silently accepted (no rejection/error). Add crash detection: if connection closes unexpectedly during or immediately after large message, flag as potential crash. Generate findings: acceptance of >1MB without rejection (high severity - DoS risk), server crash on oversized message (critical), no size limit enforced (medium), slow response indicating resource exhaustion (low). Include exact size that caused issue in reproduction steps.",
             "status": "pending",
-            "testStrategy": "Test that messages of each size are actually sent (not truncated). Verify crash detection triggers when connection drops during test. Test timeout handling for slow responses on large messages. Verify findings include the specific size threshold that caused the issue."
+            "testStrategy": "Test that messages of each size are actually sent (not truncated). Verify crash detection triggers when connection drops during test. Test timeout handling for slow responses on large messages. Verify findings include the specific size threshold that caused the issue.",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -203,20 +228,24 @@
             ],
             "details": "Implement `test-state-manipulation`: Define state sequences based on typical game flow (1) Skip initialization - send game action before join/init message, (2) Duplicate state transitions - send same action twice rapidly, (3) Invalid state jumps - send end-game action immediately after join, (4) Replay attacks - resend previously valid message. For each: check if server accepts invalid state transition, monitor for crashes. Implement `run-probe [config]`: Create WebSocket connection with auth from config, run tests sequentially (connection wrapper first, then malformed-json, unexpected-types, oversized, state-manipulation), aggregate all findings into vector, close connection gracefully, return Promise resolving to findings vector. Include overall crash detection: if connection dies during any test, add finding with last action that caused crash. Handle case where initial connection fails (generate finding and return).",
             "status": "pending",
-            "testStrategy": "Test run-probe orchestrates all tests in correct order. Verify state manipulation tests detect out-of-order acceptance. Test that findings from all tests are properly aggregated. Verify run-probe handles initial connection failure gracefully. Test that crash during any test phase is properly attributed to the correct test."
+            "testStrategy": "Test run-probe orchestrates all tests in correct order. Verify state manipulation tests detect out-of-order acceptance. Test that findings from all tests are properly aggregated. Verify run-probe handles initial connection failure gracefully. Test that crash during any test phase is properly attributed to the correct test.",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 6,
+        "recommendedSubtasks": 5,
+        "expansionPrompt": "Break down into: (1) WebSocket connection wrapper with auth token support and connection lifecycle handling, (2) test-malformed-json with invalid JSON payload set, (3) test-unexpected-types for wrong message types and binary frames, (4) test-oversized-messages with progressive size testing and crash detection, (5) test-state-manipulation for out-of-order and duplicate state transitions. Include crash detection via connection state monitoring."
       },
       {
-        "id": 4,
+        "id": "4",
         "title": "Build Input Sanitization Probe",
         "description": "Implement probe module that tests all user-facing input fields for XSS (stored/reflected), SQL injection, and length validation issues.",
         "details": "Create `src/shipshape/probes/input.cljs`:\n\n```clojure\n(ns shipshape.probes.input\n  (:require [shipshape.finding :as f]\n            [shipshape.http :as http]))\n\n(def xss-payloads\n  [\"<script>alert('XSS')</script>\"\n   \"<img src=x onerror=alert('XSS')>\"\n   \"javascript:alert('XSS')\"\n   \"<svg onload=alert('XSS')>\"\n   \"'\\\"><script>alert('XSS')</script>\"])\n\n(def sqli-payloads\n  [\"' OR '1'='1\"\n   \"1; DROP TABLE users--\"\n   \"' UNION SELECT null,null,null--\"\n   \"1' AND '1'='1\"\n   \"admin'--\"])\n\n(defn discover-endpoints [config]\n  ;; Crawl common API patterns or read from config\n  ;; Return map of {endpoint -> input-fields}\n  [{:method :post :path \"/api/messages\" :fields [:content :title]}\n   {:method :put :path \"/api/profile\" :fields [:name :bio]}\n   ;; etc.\n   ])\n\n(defn test-xss [config endpoint payload]\n  ;; 1. Submit payload to endpoint\n  ;; 2. Retrieve data back (stored XSS) or check response (reflected)\n  ;; 3. Check if payload appears unescaped\n  )\n\n(defn test-sqli [config endpoint payload]\n  ;; 1. Submit SQL payload\n  ;; 2. Check for: DB errors in response, timing differences, data leaks\n  ;; 3. Use UNION-based, error-based, blind techniques\n  )\n\n(defn test-length-limits [config endpoint]\n  ;; Send progressively longer strings (100, 1K, 10K, 100K chars)\n  ;; Check for proper rejection vs truncation vs acceptance\n  )\n\n(defn run-probe [config token]\n  ;; For each endpoint, test all XSS, SQLi, and length payloads\n  ;; Return findings with severity based on exploitability\n  )\n```\n\nSeverity guidelines:\n- Stored XSS: high\n- Reflected XSS: medium\n- SQL injection: critical\n- Missing length validation: low-medium",
         "testStrategy": "1. Test against endpoints with known vulnerabilities\n2. Verify XSS detection for both stored and reflected types\n3. Test SQLi detection using error-based and blind techniques\n4. Check that payloads in repro-steps are URL-encoded properly\n5. Test with authenticated vs unauthenticated requests",
         "priority": "high",
         "dependencies": [
-          1,
-          2
+          "1",
+          "2"
         ],
         "status": "pending",
         "subtasks": [
@@ -227,7 +256,8 @@
             "dependencies": [],
             "details": "Create the `discover-endpoints` function in `src/shipshape/probes/input.cljs` that:\n\n1. Reads endpoint definitions from probe config (primary method for reliability)\n2. Supports endpoint format: `{:method :post/:put/:get :path \"/api/...\" :fields [:field1 :field2] :content-type \"application/json\"}`\n3. Optionally crawls common REST API patterns (`/api/*`, `/v1/*`) if auto-discovery enabled\n4. Identifies input field types: JSON body fields, query parameters, form data, URL path segments\n5. Returns normalized endpoint map with method, path, fields, and content-type\n6. Filters endpoints to only those accepting user input (POST, PUT, PATCH primarily)\n\nConfig structure:\n```clojure\n{:endpoints [{:method :post :path \"/api/messages\" :fields [:content :title]}\n             {:method :put :path \"/api/profile\" :fields [:name :bio]}]\n :auto-discover false\n :auth-required true}\n```\n\nIntegrate with http.cljs from Task 2 for authenticated endpoint access.",
             "status": "pending",
-            "testStrategy": "Test with mock config containing various endpoint types. Verify correct field extraction for JSON, form-data, and query param inputs. Test auto-discovery against mock server if enabled. Verify authentication token is properly passed to discovery requests."
+            "testStrategy": "Test with mock config containing various endpoint types. Verify correct field extraction for JSON, form-data, and query param inputs. Test auto-discovery against mock server if enabled. Verify authentication token is properly passed to discovery requests.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -238,7 +268,8 @@
             ],
             "details": "Implement `test-xss` function that:\n\n1. **Payload injection**: Submit each XSS payload from `xss-payloads` vector to target field\n2. **Reflected XSS detection**: Check immediate response body for unescaped payload reflection\n3. **Stored XSS detection**: Make subsequent GET request to retrieve the data, check if payload persists unescaped\n4. **Detection logic**:\n   - Check if payload appears verbatim (not HTML-encoded)\n   - Look for `<script`, `onerror=`, `javascript:` patterns in response\n   - Compare input payload with output - if identical, XSS present\n5. **Context-aware detection**: Track whether payload in HTML body, attribute, or JavaScript context\n\nCreate finding with:\n```clojure\n{:type :xss\n :subtype :stored/:reflected\n :severity (if stored? :high :medium)\n :field field-name\n :payload payload-used\n :endpoint endpoint-path\n :evidence response-snippet\n :repro-steps [\"curl command with payload\"]}\n```\n\nHandle both JSON and HTML response content types.",
             "status": "pending",
-            "testStrategy": "Test against endpoint that reflects input without encoding (reflected XSS). Test against endpoint that stores and returns unescaped content (stored XSS). Verify proper severity assignment (high for stored, medium for reflected). Test payloads with special characters that might break JSON formatting."
+            "testStrategy": "Test against endpoint that reflects input without encoding (reflected XSS). Test against endpoint that stores and returns unescaped content (stored XSS). Verify proper severity assignment (high for stored, medium for reflected). Test payloads with special characters that might break JSON formatting.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -249,7 +280,8 @@
             ],
             "details": "Implement `test-sqli` function with three detection methods:\n\n1. **Error-based detection**:\n   - Submit SQLi payloads and scan response for DB error patterns\n   - Match: `SQL syntax`, `mysql_`, `pg_`, `sqlite`, `ORA-`, `SQLSTATE`, `syntax error`\n   - Check HTTP 500 responses for error disclosure\n\n2. **UNION-based detection**:\n   - Attempt UNION SELECT with varying column counts\n   - Check if injected data appears in response\n\n3. **Blind/timing-based detection**:\n   - Submit timing payload: `' OR SLEEP(3)--` or `'; WAITFOR DELAY '0:0:3'--`\n   - Measure response time delta (>2.5s indicates SQLi)\n   - Compare against baseline request time\n\n4. **Payload variations**: Test with different quote styles, comment formats\n\nCreate finding with:\n```clojure\n{:type :sql-injection\n :detection-method :error-based/:union/:blind-timing\n :severity :critical\n :field field-name\n :payload payload-used\n :evidence error-message-or-timing-delta\n :repro-steps [\"curl command\"]}\n```\n\nAll SQLi findings are critical severity regardless of detection method.",
             "status": "pending",
-            "testStrategy": "Test error-based detection against endpoint returning raw DB errors. Test timing detection with mock endpoint that has actual delay. Verify timing threshold avoids false positives on slow endpoints. Test with parameterized queries (should not trigger). Measure and set appropriate baseline for timing comparison."
+            "testStrategy": "Test error-based detection against endpoint returning raw DB errors. Test timing detection with mock endpoint that has actual delay. Verify timing threshold avoids false positives on slow endpoints. Test with parameterized queries (should not trigger). Measure and set appropriate baseline for timing comparison.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -260,7 +292,8 @@
             ],
             "details": "Implement `test-length-limits` function:\n\n1. **Progressive size testing**:\n   - Generate test strings at sizes: 100, 1000, 10000, 100000, 1000000 chars\n   - Use repeating pattern for easy verification: `(apply str (repeat n \"A\"))`\n\n2. **Response analysis**:\n   - **Proper rejection**: 400/413 status with clear error message (PASS)\n   - **Silent truncation**: 200 status but data shortened (finding: medium)\n   - **Full acceptance of oversized**: 200 status with full data stored (finding: low-medium)\n   - **Server error/crash**: 500 status or timeout (finding: high)\n\n3. **Truncation detection**: Compare stored data length vs submitted length\n\n4. **Memory/timeout detection**: Set reasonable timeout, flag if exceeded\n\nCreate finding with:\n```clojure\n{:type :length-validation\n :subtype :missing/:truncation/:crash\n :severity (case subtype :crash :high :truncation :medium :missing :low)\n :field field-name\n :tested-size size-in-chars\n :accepted-size actual-stored-size\n :endpoint endpoint-path\n :repro-steps [\"curl with large payload\"]}\n```",
             "status": "pending",
-            "testStrategy": "Test against endpoint with known 255-char limit (should reject at 1000). Test against endpoint with no limit (should accept all). Test truncation detection accuracy. Verify timeout handling doesn't cause false positives. Test memory-safe string generation for 1MB payloads."
+            "testStrategy": "Test against endpoint with known 255-char limit (should reject at 1000). Test against endpoint with no limit (should accept all). Test truncation detection accuracy. Verify timeout handling doesn't cause false positives. Test memory-safe string generation for 1MB payloads.",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -269,7 +302,8 @@
             "dependencies": [],
             "details": "Create encoding utilities in `src/shipshape/probes/input.cljs`:\n\n1. **`encode-payload` multimethod** by content-type:\n   - JSON body: Escape quotes, backslashes, control chars in string values\n   - Form-data: URL-encode (`%3C` for `<`, `%22` for `\"`, etc.)\n   - Query params: URL-encode with `encodeURIComponent` equivalent\n   - Raw/text: No encoding (for edge case testing)\n\n2. **`format-request-body`**: Build proper request body structure\n   ```clojure\n   (format-request-body :json {:field \"value\"}) => \"{\\\"field\\\":\\\"value\\\"}\"\n   (format-request-body :form {:field \"<script>\"}) => \"field=%3Cscript%3E\"\n   ```\n\n3. **`generate-curl-command`**: Create reproducible curl for findings\n   ```clojure\n   (generate-curl-command {:method :post :path \"/api/msg\" :body {...} :headers {...}})\n   => \"curl -X POST 'http://target/api/msg' -H 'Content-Type: application/json' -d '{...}'\"\n   ```\n\n4. Handle multi-byte characters (UTF-8) correctly\n5. Preserve payload integrity - encoding must be reversible for verification",
             "status": "pending",
-            "testStrategy": "Test JSON encoding with payloads containing quotes and backslashes. Test URL encoding preserves XSS payload structure when decoded. Verify generated curl commands are valid and executable. Test with Unicode characters in payloads. Round-trip test: encode then decode should match original."
+            "testStrategy": "Test JSON encoding with payloads containing quotes and backslashes. Test URL encoding preserves XSS payload structure when decoded. Verify generated curl commands are valid and executable. Test with Unicode characters in payloads. Round-trip test: encode then decode should match original.",
+            "parentId": "undefined"
           },
           {
             "id": 6,
@@ -284,19 +318,23 @@
             ],
             "details": "Implement `run-probe` function as the main entry point:\n\n1. **Orchestration flow**:\n   ```clojure\n   (defn run-probe [config token]\n     (let [endpoints (discover-endpoints config)\n           findings (atom [])]\n       (doseq [endpoint endpoints\n               field (:fields endpoint)]\n         ;; Run all test types per field\n         (swap! findings concat (test-xss config endpoint field token))\n         (swap! findings concat (test-sqli config endpoint field token))\n         (swap! findings concat (test-length-limits config endpoint field token)))\n       @findings))\n   ```\n\n2. **Severity assignment rules**:\n   - SQL injection: always `:critical`\n   - Stored XSS: `:high`\n   - Reflected XSS: `:medium`\n   - Length validation crash: `:high`\n   - Length validation missing: `:low`\n   - Length truncation: `:medium`\n\n3. **Progress tracking**: Log current endpoint/field being tested\n4. **Error handling**: Catch per-test failures, continue testing other fields\n5. **Rate limiting**: Optional delay between requests to avoid overwhelming target\n6. **Finding deduplication**: Group similar findings (same vuln type + endpoint)\n7. **Return findings** in standard format compatible with report generation (Task 7)\n\nIntegrate with http.cljs for authenticated requests using provided token.",
             "status": "pending",
-            "testStrategy": "Test full probe run against mock server with known vulnerabilities. Verify all endpoint/field combinations are tested. Test error recovery when one endpoint fails. Verify severity assignment matches guidelines. Test finding deduplication logic. Verify output format matches Task 7 report input requirements."
+            "testStrategy": "Test full probe run against mock server with known vulnerabilities. Verify all endpoint/field combinations are tested. Test error recovery when one endpoint fails. Verify severity assignment matches guidelines. Test finding deduplication logic. Verify output format matches Task 7 report input requirements.",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 7,
+        "recommendedSubtasks": 6,
+        "expansionPrompt": "Break down into: (1) endpoint discovery/enumeration module, (2) XSS payload testing with stored vs reflected detection, (3) SQL injection testing with error-based and timing detection, (4) length validation testing with progressive size probing, (5) proper URL encoding and request formatting for payloads, (6) run-probe orchestration with severity assignment based on exploitability. Depends on http.cljs from Task 2."
       },
       {
-        "id": 5,
+        "id": "5",
         "title": "Build Dependency Vulnerability Probe",
         "description": "Implement probe that runs npm audit on the Ship repository, parses output, and identifies high/critical CVEs with affected feature mapping.",
         "details": "Create `src/shipshape/probes/deps.cljs`:\n\n```clojure\n(ns shipshape.probes.deps\n  (:require [\"child_process\" :as cp]\n            [shipshape.finding :as f]))\n\n(defn run-npm-audit [ship-dir]\n  ;; Execute: npm audit --json in ship-dir\n  ;; Return parsed JSON output\n  (let [result (cp/execSync \"npm audit --json\"\n                            #js {:cwd ship-dir\n                                 :encoding \"utf8\"})]\n    (js/JSON.parse result)))\n\n(defn parse-vulnerabilities [audit-json]\n  ;; Extract vulnerabilities from npm audit format\n  ;; Return: [{:name pkg :version ver :severity sev :cve cve :path path}]\n  (let [vulns (.-vulnerabilities audit-json)]\n    (->> (js/Object.entries vulns)\n         (map (fn [[pkg-name details]]\n                {:name pkg-name\n                 :severity (keyword (.-severity details))\n                 :via (.-via details)\n                 :effects (.-effects details)\n                 :range (.-range details)})))))\n\n(defn identify-affected-features [vuln ship-dir]\n  ;; Grep ship-dir for imports of vulnerable package\n  ;; Map to feature areas (auth, api, frontend, etc.)\n  )\n\n(defn vuln->finding [vuln affected-features]\n  (f/make-finding\n    {:category :deps\n     :title (str \"Vulnerable dependency: \" (:name vuln))\n     :severity (:severity vuln)\n     :description (str \"CVE: \" (:cve vuln) \"\\n\"\n                       \"Affected version: \" (:version vuln) \"\\n\"\n                       \"Features using this package: \" affected-features)\n     :repro-steps [(str \"1. cd \" ship-dir)\n                   \"2. npm audit\"\n                   (str \"3. Look for \" (:name vuln))]}))\n\n(defn run-probe [config]\n  (let [ship-dir (:ship-dir config)\n        audit (run-npm-audit ship-dir)\n        vulns (parse-vulnerabilities audit)\n        high-crit (filter #(#{:high :critical} (:severity %)) vulns)]\n    (map #(vuln->finding % (identify-affected-features % ship-dir))\n         high-crit)))\n```\n\nHandle edge cases:\n- Ship repo not found at --ship-dir\n- npm audit command fails\n- No vulnerabilities found",
         "testStrategy": "1. Test with known vulnerable package.json\n2. Verify correct CVE extraction and severity mapping\n3. Test feature mapping by grepping actual Ship source\n4. Test error handling when ship-dir doesn't exist\n5. Verify high/critical filtering excludes low/moderate",
         "priority": "medium",
         "dependencies": [
-          1
+          "1"
         ],
         "status": "pending",
         "subtasks": [
@@ -307,7 +345,8 @@
             "dependencies": [],
             "details": "Implement in src/shipshape/probes/deps.cljs:\n\n1. Validate ship-dir exists before executing npm audit (use fs.existsSync)\n2. Execute npm audit --json with execSync, passing {:cwd ship-dir :encoding \"utf8\"}\n3. Handle execSync throwing on non-zero exit (npm audit returns non-zero when vulns found - this is expected)\n4. Wrap execution in try/catch to handle:\n   - ENOENT (ship-dir doesn't exist)\n   - npm not installed or not in PATH\n   - Permission errors\n5. Parse JSON response and return, or return error map {:error :type :message \"...\"}]\n6. Note: npm audit exits non-zero when vulnerabilities exist, so use execSync with {:stdio \"pipe\"} and handle the error output which still contains valid JSON",
             "status": "pending",
-            "testStrategy": "1. Test with valid ship-dir containing package.json - verify JSON parsed correctly\n2. Test with non-existent directory - verify graceful error return\n3. Test with directory lacking package.json - verify npm error handled\n4. Test with known vulnerable dependencies - verify non-zero exit still returns parsed JSON"
+            "testStrategy": "1. Test with valid ship-dir containing package.json - verify JSON parsed correctly\n2. Test with non-existent directory - verify graceful error return\n3. Test with directory lacking package.json - verify npm error handled\n4. Test with known vulnerable dependencies - verify non-zero exit still returns parsed JSON",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -318,7 +357,8 @@
             ],
             "details": "Implement parse-vulnerabilities in src/shipshape/probes/deps.cljs:\n\n1. Handle npm audit JSON structure which has .vulnerabilities object keyed by package name\n2. Each vulnerability entry contains:\n   - severity: \"info\", \"low\", \"moderate\", \"high\", \"critical\"\n   - via: array of advisory objects or package names (strings)\n   - effects: array of dependent packages affected\n   - range: vulnerable version range\n   - fixAvailable: boolean or object with fix details\n3. Extract CVE IDs from .via array when entries are objects (have .url field pointing to npm advisory)\n4. Return normalized vector of maps: [{:name pkg :severity (keyword) :cve cve-or-nil :via via :effects effects :range range :fix-available fix}]\n5. Handle edge case where vulnerabilities object is empty or nil (no vulns found)\n6. Filter to only include entries where severity is :high or :critical for efficiency",
             "status": "pending",
-            "testStrategy": "1. Test with sample npm audit JSON containing high/critical vulns - verify correct extraction\n2. Test with JSON containing only low/moderate - verify empty result after filtering\n3. Test with empty vulnerabilities object - verify empty vector returned\n4. Test CVE extraction from various .via formats (string vs object with .url)"
+            "testStrategy": "1. Test with sample npm audit JSON containing high/critical vulns - verify correct extraction\n2. Test with JSON containing only low/moderate - verify empty result after filtering\n3. Test with empty vulnerabilities object - verify empty vector returned\n4. Test CVE extraction from various .via formats (string vs object with .url)",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -329,7 +369,8 @@
             ],
             "details": "Implement identify-affected-features in src/shipshape/probes/deps.cljs:\n\n1. Use child_process.execSync to run grep for package imports in ship-dir\n2. Search patterns to find:\n   - require('package-name') or require(\"package-name\")\n   - import ... from 'package-name' or \"package-name\"\n   - Dynamic imports: import('package-name')\n3. Parse grep output to extract file paths\n4. Map file paths to feature areas based on directory structure:\n   - /src/auth/ or /auth/ -> :auth\n   - /src/api/ or /routes/ -> :api\n   - /src/frontend/ or /client/ or /components/ -> :frontend\n   - /src/db/ or /models/ -> :database\n   - Default to :unknown for unmatched paths\n5. Return set of affected feature keywords\n6. Handle grep returning non-zero when no matches found (not an error)\n7. Handle case where package is only a transitive dependency (no direct imports) - return #{:transitive}",
             "status": "pending",
-            "testStrategy": "1. Test with package known to be imported in ship codebase - verify file paths found\n2. Test with transitive-only dependency - verify :transitive returned\n3. Test feature area mapping for various directory structures\n4. Verify grep errors don't crash the probe"
+            "testStrategy": "1. Test with package known to be imported in ship codebase - verify file paths found\n2. Test with transitive-only dependency - verify :transitive returned\n3. Test feature area mapping for various directory structures\n4. Verify grep errors don't crash the probe",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -342,20 +383,24 @@
             ],
             "details": "Implement vuln->finding and run-probe in src/shipshape/probes/deps.cljs:\n\n1. vuln->finding function:\n   - Use f/make-finding from shipshape.finding namespace\n   - Map npm severity strings to finding severity keywords (:critical, :high)\n   - Build description with CVE (if available), version range, and affected features\n   - Create repro-steps as vector of shell commands user can run to verify\n   - Include fix-available info in description if present\n\n2. run-probe function:\n   - Accept config map with :ship-dir key\n   - Validate ship-dir is provided, return error finding if not\n   - Call run-npm-audit, handle error return gracefully\n   - If no vulns or audit error, return empty vector or single error finding\n   - Call parse-vulnerabilities to extract and filter high/critical\n   - Map over filtered vulns, calling identify-affected-features for each\n   - Convert each to finding via vuln->finding\n   - Return vector of findings\n\n3. Error handling throughout:\n   - Return informative error findings rather than throwing\n   - Include actionable repro-steps even for errors",
             "status": "pending",
-            "testStrategy": "1. Integration test: run-probe with valid ship-dir containing vulns - verify findings generated\n2. Test run-probe with missing ship-dir config - verify error finding returned\n3. Test run-probe with clean repo (no vulns) - verify empty vector\n4. Verify finding structure matches shipshape.finding/make-finding schema\n5. Test severity mapping is correct (npm 'critical' -> :critical keyword)"
+            "testStrategy": "1. Integration test: run-probe with valid ship-dir containing vulns - verify findings generated\n2. Test run-probe with missing ship-dir config - verify error finding returned\n3. Test run-probe with clean repo (no vulns) - verify empty vector\n4. Verify finding structure matches shipshape.finding/make-finding schema\n5. Test severity mapping is correct (npm 'critical' -> :critical keyword)",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 4,
+        "recommendedSubtasks": 4,
+        "expansionPrompt": "Break down into: (1) run-npm-audit function using child_process.execSync with proper error handling, (2) parse-vulnerabilities for npm audit JSON format extraction, (3) identify-affected-features using grep to map packages to code locations, (4) vuln->finding conversion with proper severity mapping. Include error handling for missing ship-dir and failed npm commands."
       },
       {
-        "id": 6,
+        "id": "6",
         "title": "Build Static Review Probe (CORS, CSP, Secrets, Rate Limiting, Error Verbosity)",
         "description": "Implement probe module for manual review items: CORS/CSP configuration, secrets exposure, rate limiting absence, and verbose error leakage.",
         "details": "Create `src/shipshape/probes/static_review.cljs`:\n\n```clojure\n(ns shipshape.probes.static-review\n  (:require [shipshape.finding :as f]\n            [shipshape.http :as http]))\n\n(defn test-cors [config]\n  ;; 1. Send request with Origin: https://evil.com\n  ;; 2. Check Access-Control-Allow-Origin response header\n  ;; 3. Flag if: wildcard (*), reflects arbitrary origin, or missing\n  (let [resp (http/get (:target config) \"/api/health\"\n                       {:headers {\"Origin\" \"https://evil.com\"}})]\n    (let [acao (get-in resp [:headers \"access-control-allow-origin\"])]\n      (cond\n        (= acao \"*\") (f/make-finding {:severity :high :title \"CORS allows any origin\" ...})\n        (= acao \"https://evil.com\") (f/make-finding {:severity :critical :title \"CORS reflects arbitrary origin\" ...})))))\n\n(defn test-csp [config]\n  ;; Check Content-Security-Policy header\n  ;; Flag if: missing, contains unsafe-inline/unsafe-eval, overly permissive\n  )\n\n(defn test-secrets-exposure [config ship-dir]\n  ;; 1. Grep client bundle for API keys, secrets patterns\n  ;; 2. Check for .env exposure in public directory\n  ;; 3. Check server logs endpoint if accessible\n  ;; Patterns: API_KEY, SECRET, PASSWORD, token=, Bearer etc.\n  )\n\n(defn test-rate-limiting [config token]\n  ;; 1. Send 100 requests in quick succession to each endpoint\n  ;; 2. Check for 429 responses or increasing delays\n  ;; 3. Test both HTTP and WebSocket\n  (let [endpoint \"/api/login\"\n        results (repeatedly 100 #(http/post config endpoint {:email \"test\" :pass \"test\"}))]\n    (when (every? #(not= 429 (:status %)) results)\n      (f/make-finding {:severity :medium :title (str \"No rate limiting on \" endpoint) ...}))))\n\n(defn test-error-verbosity [config]\n  ;; 1. Trigger errors: 404, 500, invalid input, DB errors\n  ;; 2. Check responses for: stack traces, SQL, file paths, internal IPs\n  ;; Patterns to detect: \"at /\", \"pg_\", \"SELECT\", \"/Users/\", \"10.0.\"\n  )\n\n(defn run-probe [config token]\n  (concat\n    (test-cors config)\n    (test-csp config)\n    (test-secrets-exposure config (:ship-dir config))\n    (test-rate-limiting config token)\n    (test-error-verbosity config)))\n```",
         "testStrategy": "1. Test CORS detection with various header configurations\n2. Verify CSP parser handles all directive formats\n3. Test secrets grep with planted test secrets\n4. Verify rate limit detection with configurable thresholds\n5. Test error verbosity with various error-triggering inputs",
         "priority": "high",
         "dependencies": [
-          1,
-          2
+          "1",
+          "2"
         ],
         "status": "pending",
         "subtasks": [
@@ -366,7 +411,8 @@
             "dependencies": [],
             "details": "Create the `test-cors` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Sends HTTP request to target with `Origin: https://evil.com` header\n2. Extracts `Access-Control-Allow-Origin` response header\n3. Detects and flags these misconfigurations:\n   - Wildcard `*` (severity: high) - allows any origin\n   - Origin reflection of `https://evil.com` (severity: critical) - reflects arbitrary origins\n   - Missing header with credentials allowed (severity: medium)\n4. Also checks `Access-Control-Allow-Credentials` header interaction\n5. Tests multiple endpoints: `/api/health`, `/api/login`, and any discovered API routes\n6. Returns finding with reproduction curl command showing the exact request/response\n\nUse the http.cljs wrapper from Task 2 for making requests.",
             "status": "pending",
-            "testStrategy": "1. Test against server returning `Access-Control-Allow-Origin: *` - verify high severity finding\n2. Test against server reflecting arbitrary origin - verify critical severity finding\n3. Test against server with properly restricted CORS - verify no finding\n4. Test against server with no CORS headers - verify appropriate handling\n5. Verify repro-steps include exact curl command with -H 'Origin: https://evil.com'"
+            "testStrategy": "1. Test against server returning `Access-Control-Allow-Origin: *` - verify high severity finding\n2. Test against server reflecting arbitrary origin - verify critical severity finding\n3. Test against server with properly restricted CORS - verify no finding\n4. Test against server with no CORS headers - verify appropriate handling\n5. Verify repro-steps include exact curl command with -H 'Origin: https://evil.com'",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -377,7 +423,8 @@
             ],
             "details": "Create the `test-csp` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Fetches target pages and extracts `Content-Security-Policy` and `Content-Security-Policy-Report-Only` headers\n2. Parses CSP directive format: `directive-name source-list; directive-name source-list`\n3. Detects and flags these issues:\n   - Missing CSP header entirely (severity: medium)\n   - `'unsafe-inline'` in script-src or style-src (severity: high) - enables XSS\n   - `'unsafe-eval'` in script-src (severity: high) - enables eval-based attacks\n   - Wildcard `*` in script-src or default-src (severity: high)\n   - `data:` URI in script-src (severity: medium)\n   - Missing `frame-ancestors` directive (severity: low) - clickjacking risk\n4. Build a CSP parser function that handles the semicolon-separated, space-delimited format\n5. Return findings with the specific unsafe directive highlighted and remediation guidance",
             "status": "pending",
-            "testStrategy": "1. Test with CSP containing `'unsafe-inline'` - verify high severity finding\n2. Test with CSP containing `'unsafe-eval'` - verify high severity finding\n3. Test with CSP containing `script-src *` - verify high severity finding\n4. Test with secure CSP (nonce-based) - verify no finding\n5. Test with missing CSP header - verify medium severity finding\n6. Test CSP parser handles multi-directive policies correctly"
+            "testStrategy": "1. Test with CSP containing `'unsafe-inline'` - verify high severity finding\n2. Test with CSP containing `'unsafe-eval'` - verify high severity finding\n3. Test with CSP containing `script-src *` - verify high severity finding\n4. Test with secure CSP (nonce-based) - verify no finding\n5. Test with missing CSP header - verify medium severity finding\n6. Test CSP parser handles multi-directive policies correctly",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -388,7 +435,8 @@
             ],
             "details": "Create the `test-secrets-exposure` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Downloads client-side JavaScript bundles from common paths: `/bundle.js`, `/main.js`, `/app.js`, `/static/js/*.js`\n2. Greps bundle content for sensitive patterns:\n   - API keys: `API_KEY`, `APIKEY`, `api_key`, `apiKey`\n   - Secrets: `SECRET`, `SECRET_KEY`, `PRIVATE_KEY`\n   - Credentials: `PASSWORD`, `PASSWD`, `credential`\n   - Tokens: `token=`, `Bearer `, `JWT`, `access_token`\n   - AWS: `AKIA[A-Z0-9]{16}`, `aws_secret_access_key`\n3. Checks for exposed environment files:\n   - `GET /.env` - should return 404, not file contents\n   - `GET /.env.local`, `/.env.production`, `/.env.development`\n4. Checks for exposed config endpoints: `/config.json`, `/settings.json`\n5. Uses regex patterns with word boundaries to reduce false positives\n6. Returns findings with the matched pattern context (surrounding 50 chars) but redacts actual secret values",
             "status": "pending",
-            "testStrategy": "1. Test against bundle containing planted `API_KEY=test123` - verify detection\n2. Test against bundle with minified code containing secrets - verify detection\n3. Test .env file exposure - verify finding when .env is accessible\n4. Test false positive handling - common words like 'token' in comments should not trigger\n5. Verify redaction works - actual secret values are not included in finding output"
+            "testStrategy": "1. Test against bundle containing planted `API_KEY=test123` - verify detection\n2. Test against bundle with minified code containing secrets - verify detection\n3. Test .env file exposure - verify finding when .env is accessible\n4. Test false positive handling - common words like 'token' in comments should not trigger\n5. Verify redaction works - actual secret values are not included in finding output",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -399,7 +447,8 @@
             ],
             "details": "Create the `test-rate-limiting` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Identifies sensitive endpoints to test:\n   - `/api/login`, `/api/auth/login` - authentication endpoints\n   - `/api/password-reset`, `/api/forgot-password` - password recovery\n   - `/api/register`, `/api/signup` - registration\n   - Any endpoints discovered during scan\n2. For each endpoint, sends 100 requests in rapid succession:\n   - Use Promise.all or equivalent for concurrent requests\n   - Track timing between requests (should see delays if rate limited)\n   - Count response status codes\n3. Detects rate limiting presence by:\n   - HTTP 429 (Too Many Requests) responses\n   - HTTP 503 with retry-after header\n   - Increasing response times indicating throttling\n   - Account lockout responses\n4. Test both HTTP endpoints and WebSocket connections (if applicable)\n5. Generate finding (severity: medium) if no rate limiting detected on auth endpoints\n6. Include request count and timing data in finding details\n7. Clean up: ensure test doesn't leave account locked",
             "status": "pending",
-            "testStrategy": "1. Test against endpoint with rate limiting (returns 429 after N requests) - verify no finding\n2. Test against endpoint without rate limiting (all 100 return 200/401) - verify medium severity finding\n3. Test detection of soft rate limiting (increasing delays)\n4. Verify test handles connection errors gracefully during rapid-fire\n5. Test WebSocket rate limiting detection\n6. Verify finding includes request count and timing metrics"
+            "testStrategy": "1. Test against endpoint with rate limiting (returns 429 after N requests) - verify no finding\n2. Test against endpoint without rate limiting (all 100 return 200/401) - verify medium severity finding\n3. Test detection of soft rate limiting (increasing delays)\n4. Verify test handles connection errors gracefully during rapid-fire\n5. Test WebSocket rate limiting detection\n6. Verify finding includes request count and timing metrics",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -410,19 +459,23 @@
             ],
             "details": "Create the `test-error-verbosity` function in `src/shipshape/probes/static_review.cljs` that:\n\n1. Triggers various error conditions:\n   - 404 errors: request non-existent paths like `/api/nonexistent-route-xyz`\n   - 500 errors: send malformed JSON body, invalid content-type\n   - Input validation errors: send oversized fields, type mismatches, SQL injection attempts\n   - Database errors: attempt to trigger constraint violations\n2. Analyze error responses for sensitive information patterns:\n   - Stack traces: `at /`, `Error:`, `.js:`, `.ts:`, `line \\d+`\n   - SQL fragments: `SELECT`, `INSERT`, `UPDATE`, `pg_`, `mysql_`, `sqlite`\n   - File paths: `/Users/`, `/home/`, `/var/`, `/app/`, `C:\\\\`\n   - Internal IPs: `10.0.`, `192.168.`, `172.1[6-9].`, `172.2[0-9].`, `172.3[0-1].`, `127.0.0.1`\n   - Framework details: `Express`, `Koa`, `NestJS`, `Django`, `Rails`\n   - Environment info: `NODE_ENV`, `DEBUG`, `development`\n3. For each leaked detail, create finding (severity: medium-high depending on information type)\n4. Include the sanitized error response snippet showing what was leaked\n5. Provide remediation: use generic error messages in production",
             "status": "pending",
-            "testStrategy": "1. Test against server returning stack trace in 500 error - verify high severity finding\n2. Test against server leaking SQL in error - verify high severity finding\n3. Test against server leaking file paths - verify medium severity finding\n4. Test against server with generic error messages - verify no finding\n5. Test detection of internal IP addresses in error responses\n6. Verify findings include the specific pattern detected and remediation steps"
+            "testStrategy": "1. Test against server returning stack trace in 500 error - verify high severity finding\n2. Test against server leaking SQL in error - verify high severity finding\n3. Test against server leaking file paths - verify medium severity finding\n4. Test against server with generic error messages - verify no finding\n5. Test detection of internal IP addresses in error responses\n6. Verify findings include the specific pattern detected and remediation steps",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 6,
+        "recommendedSubtasks": 5,
+        "expansionPrompt": "Break down into: (1) test-cors for Origin header reflection and wildcard detection, (2) test-csp for header parsing and unsafe-inline/unsafe-eval detection, (3) test-secrets-exposure for client bundle and .env grep, (4) test-rate-limiting with rapid-fire request testing (100 requests), (5) test-error-verbosity for stack trace and internal path detection in error responses. Depends on http.cljs from Task 2."
       },
       {
-        "id": 7,
+        "id": "7",
         "title": "Implement Report Generation (JSON and Markdown)",
         "description": "Build report generation modules that output structured findings in both JSON and Markdown formats with severity summaries and reproduction steps.",
         "details": "Create `src/shipshape/report/json.cljs` and `src/shipshape/report/markdown.cljs`:\n\n```clojure\n;; json.cljs\n(ns shipshape.report.json\n  (:require [\"fs\" :as fs]))\n\n(defn generate-json-report [findings output-dir]\n  (let [report {:generated-at (js/Date.)\n                :findings-count (count findings)\n                :severity-summary (frequencies (map :severity findings))\n                :findings (vec findings)}]\n    (fs/writeFileSync\n      (str output-dir \"/findings.json\")\n      (js/JSON.stringify (clj->js report) nil 2))))\n\n;; markdown.cljs\n(ns shipshape.report.markdown\n  (:require [\"fs\" :as fs]\n            [clojure.string :as str]))\n\n(defn finding->md [finding]\n  (str \"### \" (:title finding) \"\\n\\n\"\n       \"**Severity:** \" (name (:severity finding)) \"\\n\\n\"\n       \"**Category:** \" (name (:category finding)) \"\\n\\n\"\n       \"**Description:**\\n\" (:description finding) \"\\n\\n\"\n       \"**Reproduction Steps:**\\n\"\n       (str/join \"\\n\" (map #(str \"1. \" %) (:repro-steps finding)))\n       \"\\n\\n---\\n\\n\"))\n\n(defn generate-md-report [findings output-dir]\n  (let [header (str \"# Security Audit Report\\n\\n\"\n                    \"Generated: \" (js/Date.) \"\\n\\n\"\n                    \"## Summary\\n\\n\"\n                    (severity-table findings) \"\\n\\n\"\n                    \"## Findings\\n\\n\")\n        body (str/join (map finding->md (sort-by severity-order findings)))]\n    (fs/writeFileSync\n      (str output-dir \"/findings.md\")\n      (str header body))))\n```\n\nReport structure:\n- Summary table with counts per severity\n- Metric compliance table (from PRD deliverable checklist)\n- Findings grouped by category, sorted by severity\n- Each finding has title, severity, description, repro steps",
         "testStrategy": "1. Test JSON output is valid and parseable\n2. Verify Markdown renders correctly in viewers\n3. Test with empty findings list\n4. Test severity sorting (critical first)\n5. Verify repro steps are properly escaped/formatted",
         "priority": "medium",
         "dependencies": [
-          1
+          "1"
         ],
         "status": "pending",
         "subtasks": [
@@ -433,7 +486,8 @@
             "dependencies": [],
             "details": "Implement the JSON report module:\n\n1. Create `src/shipshape/report/json.cljs` with namespace requiring Node fs module\n2. Define `generate-json-report` function accepting findings vector and output-dir string\n3. Build report map with:\n   - `:generated-at` - ISO timestamp string (not raw Date object for JSON compatibility)\n   - `:findings-count` - total count\n   - `:severity-summary` - map of severity keyword to count using `(frequencies (map :severity findings))`\n   - `:findings` - the findings vector converted via clj->js\n4. Use `js/JSON.stringify` with nil replacer and 2-space indent for pretty output\n5. Write to `{output-dir}/findings.json` using synchronous fs.writeFileSync\n6. Handle edge case: empty findings should produce valid JSON with zero counts\n7. Ensure all ClojureScript keywords are properly serialized (they become strings in JSON)",
             "status": "pending",
-            "testStrategy": "1. Test with empty findings array - verify valid JSON output with counts at zero\n2. Test with mixed severity findings - verify severity-summary has correct counts\n3. Parse output JSON and verify it matches input findings structure\n4. Test that dates serialize properly (ISO string format)\n5. Verify output file is created at correct path"
+            "testStrategy": "1. Test with empty findings array - verify valid JSON output with counts at zero\n2. Test with mixed severity findings - verify severity-summary has correct counts\n3. Parse output JSON and verify it matches input findings structure\n4. Test that dates serialize properly (ISO string format)\n5. Verify output file is created at correct path",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -444,7 +498,8 @@
             ],
             "details": "Implement the Markdown report module:\n\n1. Create `src/shipshape/report/markdown.cljs` with namespace requiring fs and clojure.string\n2. Define `finding->md` function that converts a single finding to markdown string:\n   - H3 header with title\n   - Bold severity and category labels\n   - Description paragraph\n   - Numbered reproduction steps (escape any markdown special chars in step text)\n   - Horizontal rule separator\n3. Define `severity-table` helper that creates markdown table:\n   - Columns: Severity | Count\n   - Rows for each severity level (critical, high, medium, low, info)\n   - Only include rows with count > 0\n4. Define `severity-order` for sorting: {:critical 0 :high 1 :medium 2 :low 3 :info 4}\n5. Define `generate-md-report` function:\n   - Build header with title, timestamp, summary section with severity table\n   - Sort findings by severity-order (critical first)\n   - Map finding->md over sorted findings\n   - Join all parts and write to `{output-dir}/findings.md`\n6. Escape markdown special characters in user-provided content (titles, descriptions, steps)",
             "status": "pending",
-            "testStrategy": "1. Test finding->md with finding containing markdown special chars (*, _, `, etc.)\n2. Test severity-table with various severity distributions\n3. Test generate-md-report with empty findings - should produce valid header with empty table\n4. Verify findings are sorted critical->info\n5. Test that multi-line descriptions render correctly\n6. Manually render output in markdown viewer to verify formatting"
+            "testStrategy": "1. Test finding->md with finding containing markdown special chars (*, _, `, etc.)\n2. Test severity-table with various severity distributions\n3. Test generate-md-report with empty findings - should produce valid header with empty table\n4. Verify findings are sorted critical->info\n5. Test that multi-line descriptions render correctly\n6. Manually render output in markdown viewer to verify formatting",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -456,20 +511,24 @@
             ],
             "details": "Implement shared utilities and tests:\n\n1. Create `src/shipshape/report/common.cljs` with shared constants and helpers:\n   - `severity-levels` - ordered vector [:critical :high :medium :low :info]\n   - `severity-order` - map of severity to sort index\n   - `sort-by-severity` - comparator function for findings\n   - `severity-summary` - function to compute counts per severity\n   - `metrics-table` - generates compliance metrics table from PRD deliverable checklist\n   - `escape-markdown` - escape special chars (* _ ` [ ] etc.)\n   - `ensure-output-dir` - create output directory if it doesn't exist\n\n2. Update json.cljs and markdown.cljs to require and use common utilities\n\n3. Create test file `test/shipshape/report_test.cljs`:\n   - Test empty findings case for both formats\n   - Test single finding with all fields populated\n   - Test multiple findings verify severity sorting\n   - Test findings with special characters requiring escaping\n   - Test severity-summary calculation\n   - Test that output files are created and readable\n   - Test malformed/missing fields don't crash (defensive coding)",
             "status": "pending",
-            "testStrategy": "1. Run test suite with `npx shadow-cljs compile test && node out/test.js`\n2. Verify all edge cases pass: empty input, special chars, missing optional fields\n3. Test escape-markdown with comprehensive special character set\n4. Integration test: generate both formats from same findings, verify consistency\n5. Test metrics-table output matches expected format from PRD"
+            "testStrategy": "1. Run test suite with `npx shadow-cljs compile test && node out/test.js`\n2. Verify all edge cases pass: empty input, special chars, missing optional fields\n3. Test escape-markdown with comprehensive special character set\n4. Integration test: generate both formats from same findings, verify consistency\n5. Test metrics-table output matches expected format from PRD",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 3,
+        "recommendedSubtasks": 3,
+        "expansionPrompt": "Break down into: (1) json.cljs with generate-json-report outputting structured JSON with severity summary, (2) markdown.cljs with finding->md conversion and generate-md-report with header, summary table, and sorted findings, (3) shared utilities for severity ordering and metrics table generation. Include tests for empty findings and proper escaping."
       },
       {
-        "id": 8,
+        "id": "8",
         "title": "Build TUI Dashboard with neo-blessed",
         "description": "Implement terminal UI using neo-blessed that displays probe progress, live findings, and allows browsing results interactively.",
         "details": "Create `src/shipshape/tui/dashboard.cljs`:\n\n```clojure\n(ns shipshape.tui.dashboard\n  (:require [\"neo-blessed\" :as blessed]))\n\n(defn create-screen []\n  (blessed/screen\n    #js {:smartCSR true\n         :title \"shipshapesec\"}))\n\n(defn create-layout [screen]\n  ;; Left panel: probe status list (30%)\n  ;; Right panel: findings table (70%)\n  ;; Bottom: log output (20%)\n  (let [probe-box (blessed/box #js {:parent screen\n                                     :width \"30%\"\n                                     :height \"80%\"\n                                     :left 0\n                                     :top 0\n                                     :label \"Probes\"\n                                     :border #js {:type \"line\"}})\n        findings-table (blessed/listtable #js {:parent screen\n                                                :width \"70%\"\n                                                :height \"80%\"\n                                                :right 0\n                                                :top 0\n                                                :label \"Findings\"\n                                                :border #js {:type \"line\"}\n                                                :keys true\n                                                :vi true})\n        log-box (blessed/log #js {:parent screen\n                                   :width \"100%\"\n                                   :height \"20%\"\n                                   :bottom 0\n                                   :label \"Log\"\n                                   :border #js {:type \"line\"}})]\n    {:screen screen :probes probe-box :findings findings-table :log log-box}))\n\n(defn update-probe-status [ui probe-name status]\n  ;; Update probe list with: pending, running, done, error\n  )\n\n(defn add-finding [ui finding]\n  ;; Add row to findings table\n  ;; Color-code by severity\n  )\n\n(defn run-dashboard [config probe-fn]\n  (let [ui (create-layout (create-screen))]\n    ;; Bind q to quit\n    (.key (:screen ui) #js [\"q\" \"C-c\"] #(js/process.exit 0))\n    ;; Run probes and update UI\n    (probe-fn {:on-finding (partial add-finding ui)\n               :on-status (partial update-probe-status ui)})\n    (.render (:screen ui))))\n```\n\nFeatures:\n- Real-time probe progress indicators\n- Scrollable findings list with severity colors\n- Detail view when selecting a finding (Enter key)\n- Keyboard shortcuts (q=quit, j/k=scroll, Enter=details)\n- Auto-detect TTY and fall back to headless mode",
         "testStrategy": "1. Test TUI renders without errors on various terminal sizes\n2. Verify keyboard navigation works\n3. Test headless fallback when stdout is not TTY\n4. Test real-time updates as findings arrive\n5. Verify color coding matches severity levels",
         "priority": "medium",
         "dependencies": [
-          1,
-          7
+          "1",
+          "7"
         ],
         "status": "pending",
         "subtasks": [
@@ -480,7 +539,8 @@
             "dependencies": [],
             "details": "Create `src/shipshape/tui/dashboard.cljs` with proper ClojureScript/JS interop for neo-blessed. Implement `create-screen` using `blessed/screen` with smartCSR and title options. Implement `create-layout` that creates three panel boxes with correct positioning: probe-box (30% width, 80% height, left:0), findings-table using `blessed/listtable` (70% width, 80% height, right:0), and log-box using `blessed/log` (100% width, 20% height, bottom:0). All panels need border type 'line' and appropriate labels. Return a map containing {:screen :probes :findings :log}. Use #js literals for JS object construction. Handle neo-blessed's CommonJS module export properly with nbb's require semantics.",
             "status": "pending",
-            "testStrategy": "Test that screen renders without errors. Verify layout renders all three panels at correct proportions. Test on multiple terminal sizes (80x24, 120x40, 200x60) to confirm percentage-based sizing works. Verify borders and labels display correctly."
+            "testStrategy": "Test that screen renders without errors. Verify layout renders all three panels at correct proportions. Test on multiple terminal sizes (80x24, 120x40, 200x60) to confirm percentage-based sizing works. Verify borders and labels display correctly.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -491,7 +551,8 @@
             ],
             "details": "Implement `update-probe-status [ui probe-name status]` function that updates the probe-box content. Use neo-blessed's content API to set/update the probe list. Design a visual format: prefix each probe name with a status indicator (e.g., '○ pending' gray, '◉ running' yellow/animated, '✓ done' green, '✗ error' red). Use neo-blessed's tags feature (parseTags: true in box options) for color formatting: `{gray-fg}○ pending{/}`, `{yellow-fg}◉ running{/}`, `{green-fg}✓ done{/}`, `{red-fg}✗ error{/}`. Maintain internal probe state as a ClojureScript atom and re-render the full list on each update. Call `(.render (:screen ui))` after content changes.",
             "status": "pending",
-            "testStrategy": "Test each status transition visually displays correct color and symbol. Verify multiple probes can be tracked independently. Test rapid status updates don't cause rendering glitches. Test state transitions: pending->running->done and pending->running->error."
+            "testStrategy": "Test each status transition visually displays correct color and symbol. Verify multiple probes can be tracked independently. Test rapid status updates don't cause rendering glitches. Test state transitions: pending->running->done and pending->running->error.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -502,7 +563,8 @@
             ],
             "details": "Implement `add-finding [ui finding]` that adds rows to the listtable widget. Finding rows should show: [severity] [probe] [title] format. Configure listtable with style options for severity colors using neo-blessed's style.cell configuration. Since listtable uses setData/setRows API expecting a 2D array including headers, maintain findings state in an atom and rebuild the full data array on each add. First row is headers: ['Severity', 'Probe', 'Title']. Color code severity using neo-blessed's tag syntax in cell content. Configure listtable options: {keys: true, vi: true, scrollable: true, mouse: true} for navigation support. Handle selection highlighting with style.selected. Store finding data associated with each row for detail view access.",
             "status": "pending",
-            "testStrategy": "Test adding findings with each severity level shows correct colors. Verify scrolling works with j/k keys when listtable is focused. Test with 100+ findings to verify scroll performance. Verify row selection highlighting works. Test that findings data is correctly associated with rows."
+            "testStrategy": "Test adding findings with each severity level shows correct colors. Verify scrolling works with j/k keys when listtable is focused. Test with 100+ findings to verify scroll performance. Verify row selection highlighting works. Test that findings data is correctly associated with rows.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -514,7 +576,8 @@
             ],
             "details": "Use screen.key() API to bind global shortcuts: `(.key screen #js [\"q\" \"C-c\"] #(js/process.exit 0))`. For the detail view: create a modal box widget (blessed/box) that appears centered (50% width/height, centered positioning) when Enter is pressed on a selected finding. The modal should display: finding title, severity, probe name, description, reproduction steps, and any additional details. Add 'Escape' or 'q' binding on the modal to close it (destroy the widget and re-render). Implement focus management: findings-table should be focused by default, modal takes focus when shown. Use screen.append/screen.remove or widget.show/hide for modal visibility. Store currently selected finding index to retrieve full finding data for detail view.",
             "status": "pending",
-            "testStrategy": "Test q and Ctrl-c both exit the application. Verify Enter on selected finding opens detail modal. Test Escape/q closes modal and returns focus to findings table. Verify j/k navigation continues working after closing modal. Test modal displays all finding fields correctly."
+            "testStrategy": "Test q and Ctrl-c both exit the application. Verify Enter on selected finding opens detail modal. Test Escape/q closes modal and returns focus to findings table. Verify j/k navigation continues working after closing modal. Test modal displays all finding fields correctly.",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -528,25 +591,29 @@
             ],
             "details": "Implement `run-dashboard [config probe-fn]` as the main entry point. Check TTY with `(.-isTTY js/process.stdout)` - if false, skip TUI creation and use headless mode. For TUI mode: create UI, bind quit keys, call probe-fn with callbacks `{:on-finding (partial add-finding ui) :on-status (partial update-probe-status ui)}`, then call `(.render screen)`. For headless mode: print findings to stdout as they arrive using simple text format (JSON or formatted text per config). Use log-box's `.log` method to add timestamped log entries during probe execution. Handle probe completion: update log with summary, optionally exit or wait for user 'q'. Consider using core.async channels if probe-fn is async, or accept callback-based architecture. Add try-catch around TUI initialization to gracefully fall back if terminal doesn't support features.",
             "status": "pending",
-            "testStrategy": "Test TUI renders when running in interactive terminal. Verify headless mode activates when piping output (echo | npm run probe). Test findings and status updates appear in real-time during probe execution. Verify log panel shows timestamped progress messages. Test graceful exit after probes complete. Test error handling when TUI fails to initialize."
+            "testStrategy": "Test TUI renders when running in interactive terminal. Verify headless mode activates when piping output (echo | npm run probe). Test findings and status updates appear in real-time during probe execution. Verify log panel shows timestamped progress messages. Test graceful exit after probes complete. Test error handling when TUI fails to initialize.",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 7,
+        "recommendedSubtasks": 5,
+        "expansionPrompt": "Break down into: (1) create-screen and basic layout with three-panel structure (probes, findings, log), (2) probe status panel with pending/running/done/error states, (3) findings table with severity color-coding and scrollable list, (4) keyboard navigation (q=quit, j/k=scroll, Enter=detail view), (5) real-time update integration and headless mode fallback detection. neo-blessed API usage requires careful ClojureScript interop."
       },
       {
-        "id": 9,
+        "id": "9",
         "title": "Integrate All Probes and Implement Main Orchestrator",
         "description": "Update main.cljs to orchestrate all probes, handle --only filtering, aggregate findings, manage exit codes, and coordinate TUI vs headless output.",
         "details": "Update `src/shipshape/main.cljs`:\n\n```clojure\n(ns shipshape.main\n  (:require [shipshape.config :as config]\n            [shipshape.severity :as sev]\n            [shipshape.probes.auth :as auth]\n            [shipshape.probes.websocket :as ws]\n            [shipshape.probes.input :as input]\n            [shipshape.probes.deps :as deps]\n            [shipshape.probes.static-review :as static]\n            [shipshape.report.json :as json]\n            [shipshape.report.markdown :as md]\n            [shipshape.tui.dashboard :as tui]))\n\n(def probe-registry\n  {:auth auth/run-probe\n   :websocket ws/run-probe\n   :input input/run-probe\n   :deps deps/run-probe\n   :static-review static/run-probe\n   :rate-limit static/test-rate-limiting})\n\n(defn run-probes [config ui-callbacks]\n  (let [probes-to-run (or (:only config) (keys probe-registry))\n        all-findings (atom [])]\n    (doseq [probe-key probes-to-run]\n      ((:on-status ui-callbacks) probe-key :running)\n      (try\n        (let [findings ((get probe-registry probe-key) config)]\n          (swap! all-findings concat findings)\n          (doseq [f findings] ((:on-finding ui-callbacks) f))\n          ((:on-status ui-callbacks) probe-key :done))\n        (catch :default e\n          ((:on-status ui-callbacks) probe-key :error))))\n    @all-findings))\n\n(defn -main [& args]\n  (let [config (config/parse-args args)\n        headless? (or (:headless config) (not (.-isTTY js/process.stdout)))]\n    (if headless?\n      ;; Headless mode: stream to stdout\n      (let [findings (run-probes config {:on-finding prn :on-status #()})]\n        (json/generate-json-report findings (:out config))\n        (md/generate-md-report findings (:out config))\n        (js/process.exit (sev/max-severity->exit-code findings)))\n      ;; TUI mode\n      (tui/run-dashboard config run-probes))))\n```\n\nEnsure:\n- All probes run sequentially to avoid race conditions\n- Findings stream to UI in real-time\n- Reports generated before exit\n- Exit code reflects max severity",
         "testStrategy": "1. Test full probe run with all categories\n2. Test --only flag correctly filters probes\n3. Verify exit codes match severity (0-4 scale)\n4. Test headless vs TUI mode selection\n5. Test reports are written to --out directory",
         "priority": "high",
         "dependencies": [
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
         ],
         "status": "pending",
         "subtasks": [
@@ -557,7 +624,8 @@
             "dependencies": [],
             "details": "Define `probe-registry` as a static map in `src/shipshape/main.cljs` that associates keyword keys (`:auth`, `:websocket`, `:input`, `:deps`, `:static-review`, `:rate-limit`) with their corresponding probe functions from required namespaces. Ensure all probe namespaces are properly required. The registry serves as the single source of truth for available probes and enables dynamic probe selection via `--only` filtering. Validate that each referenced probe function exists and has the correct signature `(config) -> findings`.",
             "status": "pending",
-            "testStrategy": "Verify all probe keywords are registered. Test that each registry entry resolves to a callable function. Confirm no missing requires for probe namespaces."
+            "testStrategy": "Verify all probe keywords are registered. Test that each registry entry resolves to a callable function. Confirm no missing requires for probe namespaces.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -568,7 +636,8 @@
             ],
             "details": "Create `run-probes` function taking `config` and `ui-callbacks` map with `:on-status` and `:on-finding` keys. Filter probes based on `(:only config)` or default to all registered probes. Execute probes sequentially (not parallel) using `doseq` to avoid race conditions. For each probe: call `:on-status` with `:running`, invoke the probe function with try/catch, stream individual findings via `:on-finding`, update status to `:done` or `:error`. Return aggregated findings vector. Use atom for collecting findings across sequential probe runs.",
             "status": "pending",
-            "testStrategy": "Test --only filters to subset of probes. Verify sequential execution order. Test error handling continues to next probe. Verify findings aggregation across all probes. Test callback invocations occur in correct order."
+            "testStrategy": "Test --only filters to subset of probes. Verify sequential execution order. Test error handling continues to next probe. Verify findings aggregation across all probes. Test callback invocations occur in correct order.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -579,7 +648,8 @@
             ],
             "details": "Implement `-main` function: parse CLI args via `config/parse-args`, detect headless mode from `(:headless config)` or `(not (.-isTTY js/process.stdout))`. For headless: use no-op status callback and `prn` for finding streaming, call `run-probes`, generate JSON and Markdown reports to `(:out config)` directory, exit with `(sev/max-severity->exit-code findings)`. For TUI mode: call `tui/run-dashboard` passing config and run-probes function. Ensure reports are generated before process exit. Handle empty findings case (exit 0).",
             "status": "pending",
-            "testStrategy": "Test TTY detection logic. Verify headless mode streams to stdout. Test TUI mode invokes dashboard. Verify exit codes: 0=no findings, 1=low, 2=medium, 3=high, 4=critical. Test reports written to correct output directory."
+            "testStrategy": "Test TTY detection logic. Verify headless mode streams to stdout. Test TUI mode invokes dashboard. Verify exit codes: 0=no findings, 1=low, 2=medium, 3=high, 4=critical. Test reports written to correct output directory.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -590,19 +660,23 @@
             ],
             "details": "Add integration tests in `test/shipshape/main_test.cljs`: (1) Full run test executing all probes with mock implementations, verifying findings aggregated correctly. (2) --only filter test confirming only specified probes execute. (3) Report generation test verifying JSON and Markdown files created with correct structure. (4) Exit code tests with varying severity findings. (5) Error handling test when a probe throws, ensuring other probes still run. (6) Empty findings test returning exit 0. Mock external dependencies (file system, child processes) for reliable testing.",
             "status": "pending",
-            "testStrategy": "Run integration test suite with `cljs.test`. Verify all test scenarios pass. Test with both successful and failing probe scenarios. Validate mock isolation prevents side effects."
+            "testStrategy": "Run integration test suite with `cljs.test`. Verify all test scenarios pass. Test with both successful and failing probe scenarios. Validate mock isolation prevents side effects.",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 5,
+        "recommendedSubtasks": 4,
+        "expansionPrompt": "Break down into: (1) probe-registry map linking category keywords to probe functions, (2) run-probes orchestrator with --only filtering, sequential execution, and finding aggregation, (3) main function with TTY detection, headless vs TUI mode branching, and exit code calculation, (4) integration testing for full probe run, filtering, and report generation. Must properly integrate all prior modules."
       },
       {
-        "id": 10,
+        "id": "10",
         "title": "Implement Vulnerability Fixes with Before/After Proof",
         "description": "Identify and fix at least 2 verified vulnerabilities in the Ship application, documenting the vulnerability class, reproduction steps, fix applied, and proof of resolution.",
         "details": "This task involves:\n\n1. **Run the security probe** against a live Ship instance to identify real vulnerabilities\n\n2. **Select 2+ vulnerabilities to fix** based on:\n   - Severity (prefer high/critical)\n   - Fixability (can be resolved without architectural changes)\n   - Demonstrability (can show clear before/after)\n\n3. **For each fix, create a fix document** in `fixes/` directory:\n\n```markdown\n# Fix: [Vulnerability Title]\n\n## Vulnerability Class\nOWASP category: [e.g., A03:2021-Injection]\n\n## Reproduction Steps (Before)\n1. Start Ship server: `npm start`\n2. Run probe: `./run.sh --target http://localhost:3000 --only input`\n3. Observe finding: [exact output]\n\n## Root Cause\n[Code analysis showing the vulnerable code path]\n\n## Fix Applied\n```diff\n- const query = `SELECT * FROM users WHERE id = ${userId}`\n+ const query = `SELECT * FROM users WHERE id = $1`\n```\n\n## Verification (After)\n1. Apply fix and restart Ship\n2. Run same probe command\n3. Observe: [no finding OR different behavior]\n\n## Regression Test\n[Link to test file that prevents regression]\n\n## Evidence\n- Before screenshot/output: `fixes/fix-1-before.txt`\n- After screenshot/output: `fixes/fix-1-after.txt`\n```\n\n4. **Common fixes to look for:**\n   - SQL injection → parameterized queries\n   - XSS → output encoding\n   - Missing rate limiting → add express-rate-limit\n   - Weak session → increase token entropy\n   - CORS misconfiguration → restrict origins\n   - Verbose errors → sanitize error responses\n\n5. **Ensure fixes don't break existing tests:**\n   - Run Ship's test suite before and after\n   - Add regression tests if none exist",
         "testStrategy": "1. Run probe before fix, save output as evidence\n2. Apply fix to Ship codebase\n3. Run probe after fix, verify vulnerability gone\n4. Run Ship's existing test suite, verify no regressions\n5. Add regression test that would catch reintroduction of vulnerability",
         "priority": "high",
         "dependencies": [
-          9
+          "9"
         ],
         "status": "pending",
         "subtasks": [
@@ -613,7 +687,8 @@
             "dependencies": [],
             "details": "Prerequisites: Ship must be running locally (npm start in Ship directory), probe tool must be built and functional (Task 9 dependency).\n\n1. Start Ship server and verify it's accessible at http://localhost:3000\n2. Run full probe suite: `./run.sh --target http://localhost:3000 --all`\n3. Save raw output to `fixes/baseline-scan.txt`\n4. Run individual probes for detailed analysis:\n   - `./run.sh --target http://localhost:3000 --only auth`\n   - `./run.sh --target http://localhost:3000 --only websocket`\n   - `./run.sh --target http://localhost:3000 --only input`\n5. Document each finding with severity, endpoint, and probe output\n6. Create `fixes/initial-findings-summary.md` listing all discovered vulnerabilities with their severity ratings",
             "status": "pending",
-            "testStrategy": "Verify Ship server responds to health check before scanning. Confirm probe tool executes without errors. Validate that findings output is parseable JSON or readable text format."
+            "testStrategy": "Verify Ship server responds to health check before scanning. Confirm probe tool executes without errors. Validate that findings output is parseable JSON or readable text format.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -624,7 +699,8 @@
             ],
             "details": "Review `fixes/initial-findings-summary.md` and apply selection criteria:\n\n1. **Severity filter**: Prioritize critical > high > medium findings\n2. **Fixability assessment** for each candidate:\n   - SQL injection: Can be fixed with parameterized queries (high fixability)\n   - XSS: Can be fixed with output encoding (high fixability)\n   - Weak session tokens: Requires crypto library change (medium fixability)\n   - Missing rate limiting: Add middleware (high fixability)\n   - CORS misconfiguration: Config change (high fixability)\n3. **Demonstrability check**: Does the probe produce clear, reproducible output?\n4. Create `fixes/selected-vulnerabilities.md` documenting:\n   - Vulnerability 1: Name, severity, why selected, preliminary fix approach\n   - Vulnerability 2: Name, severity, why selected, preliminary fix approach\n   - (Optional) Additional vulnerabilities if time permits\n5. Locate the vulnerable code in Ship codebase for each selection",
             "status": "pending",
-            "testStrategy": "Verify at least 2 vulnerabilities are selected with severity >= high. Confirm each selected vulnerability has a clear reproduction path. Validate that fix approach doesn't require Ship architectural changes."
+            "testStrategy": "Verify at least 2 vulnerabilities are selected with severity >= high. Confirm each selected vulnerability has a clear reproduction path. Validate that fix approach doesn't require Ship architectural changes.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -635,7 +711,8 @@
             ],
             "details": "Create `fixes/fix-1-[vulnerability-name].md` following the template:\n\n1. **Vulnerability Class**: Map to OWASP Top 10 2021 category (e.g., A03:2021-Injection)\n2. **Reproduction Steps (Before)**:\n   - Exact commands to start Ship\n   - Exact probe command that detects the vulnerability\n   - Copy/paste the finding output\n3. **Root Cause Analysis**:\n   - Identify the vulnerable file in Ship codebase\n   - Show the problematic code path\n   - Explain why the code is vulnerable\n4. **Fix Applied**:\n   - Create a proper diff showing old vs new code\n   - Explain the fix (parameterization, encoding, validation, etc.)\n   - Apply the fix to Ship codebase\n5. **Save evidence**:\n   - `fixes/fix-1-before.txt`: Raw probe output before fix\n   - Code changes as diff or patch file\n\nCommon fix patterns:\n- SQLi: Replace string concatenation with parameterized queries\n- XSS: Add output encoding using appropriate library\n- Rate limiting: Add express-rate-limit middleware",
             "status": "pending",
-            "testStrategy": "Verify OWASP category is correctly identified. Confirm reproduction steps are complete and reproducible. Validate that the diff shows a meaningful security improvement. Check that evidence files are saved."
+            "testStrategy": "Verify OWASP category is correctly identified. Confirm reproduction steps are complete and reproducible. Validate that the diff shows a meaningful security improvement. Check that evidence files are saved.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -646,7 +723,8 @@
             ],
             "details": "Create `fixes/fix-2-[vulnerability-name].md` following identical template to fix-1:\n\n1. **Vulnerability Class**: Map to OWASP Top 10 2021 category (ideally different from fix-1)\n2. **Reproduction Steps (Before)**:\n   - Exact commands to start Ship\n   - Exact probe command that detects this specific vulnerability\n   - Copy/paste the finding output\n3. **Root Cause Analysis**:\n   - Identify the vulnerable file in Ship codebase\n   - Show the problematic code path with line numbers\n   - Explain the security flaw\n4. **Fix Applied**:\n   - Create a proper diff showing before/after code\n   - Apply the fix to Ship codebase\n5. **Save evidence**:\n   - `fixes/fix-2-before.txt`: Raw probe output before fix\n\nIf fix-1 was injection-based, prefer different category for fix-2:\n- Authentication/session issues (A07:2021)\n- Security misconfiguration (A05:2021)\n- Broken access control (A01:2021)",
             "status": "pending",
-            "testStrategy": "Verify fix-2 addresses a different vulnerability than fix-1. Confirm all documentation sections are complete. Validate the fix is applied to Ship codebase correctly."
+            "testStrategy": "Verify fix-2 addresses a different vulnerability than fix-1. Confirm all documentation sections are complete. Validate the fix is applied to Ship codebase correctly.",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -658,7 +736,8 @@
             ],
             "details": "1. **Ensure both fixes are applied** to Ship codebase\n2. **Restart Ship server** to pick up code changes\n3. **Re-run targeted probes**:\n   - For fix-1: Run the exact probe command from reproduction steps\n   - For fix-2: Run the exact probe command from reproduction steps\n4. **Capture after-fix output**:\n   - Save to `fixes/fix-1-after.txt`\n   - Save to `fixes/fix-2-after.txt`\n5. **Update fix documents** with Verification section:\n   - Document the after-fix behavior\n   - Show that vulnerability is no longer detected\n   - Or show that the behavior is now secure (e.g., proper error instead of SQL error)\n6. **Run full probe suite** to check for any side effects:\n   - `./run.sh --target http://localhost:3000 --all`\n   - Document if new issues appeared\n7. **Run Ship's existing test suite**:\n   - `cd Ship && npm test`\n   - Verify no regressions introduced by fixes",
             "status": "pending",
-            "testStrategy": "Confirm before/after output shows vulnerability is resolved. Verify Ship test suite still passes. Check that fixes didn't introduce new vulnerabilities or break existing functionality."
+            "testStrategy": "Confirm before/after output shows vulnerability is resolved. Verify Ship test suite still passes. Check that fixes didn't introduce new vulnerabilities or break existing functionality.",
+            "parentId": "undefined"
           },
           {
             "id": 6,
@@ -669,19 +748,23 @@
             ],
             "details": "For each fix, add regression tests to Ship's test suite:\n\n**Fix-1 Regression Test**:\n1. Identify Ship's test framework (likely Jest/Mocha)\n2. Create test file: `Ship/tests/security/[vulnerability-1].test.js`\n3. Test should:\n   - Send the exact malicious payload that triggered the original vulnerability\n   - Assert that the response is safe (no injection, proper encoding, etc.)\n   - Include comment linking to the fix documentation\n\n**Fix-2 Regression Test**:\n1. Create test file: `Ship/tests/security/[vulnerability-2].test.js`\n2. Same structure as fix-1 test\n\n**Test patterns**:\n- SQLi: Test that SQL injection payload doesn't return unintended data\n- XSS: Test that script tags are properly escaped in response\n- Auth: Test that weak tokens are rejected, proper entropy required\n- Rate limit: Test that excessive requests are blocked\n\n4. **Run the new tests**: `cd Ship && npm test`\n5. **Update fix documents** with Regression Test section linking to test files\n6. **Commit tests** to Ship repository with descriptive message",
             "status": "pending",
-            "testStrategy": "Verify regression tests pass with the fix applied. Temporarily revert fix and confirm tests fail (proves test catches the vulnerability). Re-apply fix and confirm tests pass again."
+            "testStrategy": "Verify regression tests pass with the fix applied. Temporarily revert fix and confirm tests fail (proves test catches the vulnerability). Re-apply fix and confirm tests pass again.",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "complexity": 8,
+        "recommendedSubtasks": 6,
+        "expansionPrompt": "Break down into: (1) run security probes against live Ship instance and document initial findings, (2) select 2+ high/critical vulnerabilities for remediation based on fixability, (3) create fix-1 document with vulnerability class, reproduction, root cause analysis, and fix implementation, (4) create fix-2 document following same structure, (5) verify fixes via re-running probes and capturing before/after evidence, (6) add regression tests to Ship codebase that prevent reintroduction. Requires working Ship instance and probe tool."
       },
       {
-        "id": 11,
+        "id": "11",
         "title": "Compile Final AUDIT.md Deliverable with Metrics Table and Fix Evidence",
         "description": "Generate the final AUDIT.md file at the project root that serves as the complete audit deliverable, including populated metrics table, attack surface summaries, manual review conclusions, fix documentation with before/after evidence, and grader run instructions.",
         "details": "Create `AUDIT.md` at `/Users/sheep/Desktop/Gauntlet/shipshapesec/AUDIT.md` with the following structure:\n\n## 1. Grader Run Instructions (Opening Section)\n```markdown\n# Security Audit Report: Ship Application\n\n## Quick Start (Grader Instructions)\n\nRun the full audit with a single command:\n\n\\`\\`\\`bash\n./run.sh --target http://localhost:3000 --ws ws://localhost:3000 --ship-dir ../ship --headless --out ./reports\n\\`\\`\\`\n\nPrerequisites:\n- Node.js >= 18\n- Ship instance running at http://localhost:3000 with WebSocket at ws://localhost:3000\n- Ship repo with node_modules at ../ship (for npm audit)\n```\n\n## 2. Audit Deliverable Metrics Table\nParse data from `reports/findings.json` to populate the table specified in the PRD:\n\n```markdown\n## Audit Metrics Summary\n\n| Metric | Result |\n|--------|--------|\n| Security probe tool | Runnable (Yes) |\n| Auth/session vulnerabilities found | [List from findings.json where category=:auth] |\n| WebSocket validation failures | [List from findings.json where category=:websocket] |\n| Input sanitization failures | [List from findings.json where category=:input] |\n| High/Critical CVEs in dependencies | [Count + list from findings.json where category=:deps] |\n| CORS/CSP misconfiguration | [Yes/No + details from static-review findings] |\n| Secrets exposure risk | [Yes/No + details from static-review findings] |\n| Rate limiting absent on endpoints | [List of endpoints from static-review findings] |\n| Verbose error leakage | [Yes/No + examples from static-review findings] |\n```\n\nImplementation approach:\n- Read `reports/findings.json` after post-fix probe run\n- Group findings by category\n- Filter by severity for each row\n- Format as markdown table with severity annotations\n\n## 3. Per-Attack-Surface Summary Sections\n```markdown\n## Attack Surface Analysis\n\n### Authentication and Session Handling\n[Summary of auth probe findings]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### WebSocket Message Validation  \n[Summary of websocket probe findings]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### Input Sanitization\n[Summary of input probe findings including XSS, SQLi, length validation]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### Dependency Vulnerabilities\n[Summary of npm audit findings with CVE list]\n[Reference: See reports/findings.md for detailed reproduction steps]\n```\n\n## 4. Manual Review Conclusions Section\n```markdown\n## Manual Review Findings\n\n### CORS Configuration\n[Analysis of Access-Control-Allow-Origin headers]\n[Cross-reference with static-review probe findings]\n\n### CSP Configuration\n[Analysis of Content-Security-Policy headers]\n[Whether CSP is present/properly configured]\n\n### Secrets and Environment Variables\n[Analysis of secret exposure risk]\n[Evidence from bundle inspection or log analysis]\n\n### Rate Limiting\n[List of endpoints without rate limiting]\n[Test methodology and results]\n\n### Error Message Verbosity\n[Whether stack traces, SQL, or internal paths leak]\n[Specific examples from probe output]\n```\n\n## 5. Improvement Section with Fix Evidence\n```markdown\n## Vulnerability Fixes Applied\n\n### Fix 1: [Vulnerability Title]\n**Location:** `fixes/fix-01/`\n\n**Vulnerability Class:** [OWASP category]\n\n**Before (Vulnerable):**\n- Probe output showing vulnerability present\n- Screenshot or output excerpt as evidence\n\n**Fix Applied:**\n[Description of code change]\n\n**After (Fixed):**\n- Probe output showing vulnerability resolved\n- Screenshot or output excerpt as evidence\n\n### Fix 2: [Vulnerability Title]\n**Location:** `fixes/fix-02/`\n[Same structure as Fix 1]\n```\n\n## Implementation Script\nCreate a ClojureScript script `src/shipshape/report/audit_md.cljs`:\n\n```clojure\n(ns shipshape.report.audit-md\n  (:require [\"fs\" :as fs]\n            [clojure.string :as str]))\n\n(defn read-findings [reports-dir]\n  (let [json-path (str reports-dir \"/findings.json\")]\n    (when (fs/existsSync json-path)\n      (js/JSON.parse (fs/readFileSync json-path \"utf8\")))))\n\n(defn group-by-category [findings]\n  (group-by :category findings))\n\n(defn generate-metrics-table [findings]\n  ;; Generate markdown table from grouped findings\n  )\n\n(defn generate-attack-surface-sections [findings]\n  ;; Generate per-category summaries\n  )\n\n(defn read-fix-docs [fixes-dir]\n  ;; Read fix-01.md, fix-02.md etc.\n  )\n\n(defn compile-audit-md [config]\n  (let [findings (read-findings (:out config))\n        fixes (read-fix-docs \"fixes\")]\n    ;; Assemble final AUDIT.md\n    (fs/writeFileSync \"AUDIT.md\" (str/join \"\\n\" sections))))\n```\n\n## Key Integration Points\n- Reads from `reports/findings.json` generated by Task 7\n- Reads from `fixes/fix-01/`, `fixes/fix-02/` created by Task 10\n- Cross-references `reports/findings.md` for detailed repro steps\n- Should run AFTER Task 10 completes so metrics reflect post-fix state",
         "testStrategy": "1. **Metrics Table Accuracy**: Run probe, generate AUDIT.md, verify each table row matches findings.json data\n2. **Completeness Check**: Verify all 9 metric rows from PRD spec are present and populated\n3. **Fix Evidence Validation**: Confirm fixes/fix-01/ and fixes/fix-02/ are referenced with actual before/after evidence\n4. **Cross-Reference Integrity**: Verify all \"See reports/findings.md\" links point to valid content\n5. **Grader Command Test**: Run the single-command instruction on fresh Ship instance, verify it produces valid output\n6. **Markdown Validity**: Parse AUDIT.md with markdown parser, verify no syntax errors\n7. **Severity Annotations**: Verify each finding in metrics table includes severity level\n8. **Manual Review Section**: Verify CORS, CSP, Secrets, Rate-limit, and Error verbosity each have dedicated subsections\n9. **Post-Fix Verification**: Run probe before fix, apply fixes, run probe after, verify AUDIT.md shows improvement in relevant metrics",
         "status": "pending",
         "dependencies": [
-          10
+          "10"
         ],
         "priority": "high",
         "subtasks": [
@@ -692,7 +775,8 @@
             "dependencies": [],
             "details": "Create src/shipshape/report/audit_md.cljs with these functions: (1) read-findings that reads and parses reports/findings.json using fs/readFileSync and js/JSON.parse, (2) group-by-category that groups findings array by :category field, (3) filter-by-severity that filters findings for specific severity levels, (4) count-cves that extracts CVE count from deps category findings, (5) extract-metric-data that returns a map with computed values for each of the 9 PRD metrics rows. Handle case where findings.json doesn't exist by returning empty collections. Use (:require [\"fs\" :as fs] [clojure.string :as str]).",
             "status": "pending",
-            "testStrategy": "Unit test read-findings with mock JSON file. Test group-by-category returns correct groupings. Verify filter-by-severity handles all severity levels. Test count-cves with sample deps findings containing CVE identifiers."
+            "testStrategy": "Unit test read-findings with mock JSON file. Test group-by-category returns correct groupings. Verify filter-by-severity handles all severity levels. Test count-cves with sample deps findings containing CVE identifiers.",
+            "parentId": "undefined"
           },
           {
             "id": 2,
@@ -703,7 +787,8 @@
             ],
             "details": "Add generate-grader-instructions function that returns the markdown string for the Quick Start section including the run.sh command, prerequisites list, and Node.js version requirement. Add generate-metrics-table function that takes the findings data and generates the 9-row markdown table: Security probe tool (always Yes), Auth/session vulnerabilities (list from auth category), WebSocket validation failures (list from websocket category), Input sanitization failures (list from input category), High/Critical CVEs in dependencies (count + list from deps category filtered by severity), CORS/CSP misconfiguration (Yes/No from static-review), Secrets exposure risk (Yes/No from static-review), Rate limiting absent (list of endpoints from static-review), Verbose error leakage (Yes/No + examples from static-review). Each row should include severity annotations where applicable.",
             "status": "pending",
-            "testStrategy": "Test generate-grader-instructions returns valid markdown with correct command. Test generate-metrics-table with various findings configurations. Verify table format matches PRD specification. Test with empty findings returns appropriate defaults."
+            "testStrategy": "Test generate-grader-instructions returns valid markdown with correct command. Test generate-metrics-table with various findings configurations. Verify table format matches PRD specification. Test with empty findings returns appropriate defaults.",
+            "parentId": "undefined"
           },
           {
             "id": 3,
@@ -714,7 +799,8 @@
             ],
             "details": "Add generate-attack-surface-sections function that creates markdown for each attack surface: Authentication and Session Handling (summarizing auth probe findings with reference to findings.md), WebSocket Message Validation (summarizing websocket probe findings), Input Sanitization (summarizing XSS, SQLi, length validation findings from input probes), Dependency Vulnerabilities (npm audit summary with CVE list). Add generate-manual-review-sections function that creates sections for: CORS Configuration (Access-Control-Allow-Origin analysis), CSP Configuration (Content-Security-Policy analysis), Secrets and Environment Variables (exposure risk analysis), Rate Limiting (endpoints without rate limiting list), Error Message Verbosity (stack trace/SQL/path leakage examples). Extract relevant details from static-review category findings for manual review sections.",
             "status": "pending",
-            "testStrategy": "Test attack surface sections contain correct category findings. Verify manual review sections correctly extract CORS/CSP/secrets/rate-limit/error verbosity data from static-review findings. Test markdown formatting renders correctly."
+            "testStrategy": "Test attack surface sections contain correct category findings. Verify manual review sections correctly extract CORS/CSP/secrets/rate-limit/error verbosity data from static-review findings. Test markdown formatting renders correctly.",
+            "parentId": "undefined"
           },
           {
             "id": 4,
@@ -725,7 +811,8 @@
             ],
             "details": "Add read-fix-docs function that reads markdown files from fixes/ subdirectories (fix-01/, fix-02/), parsing each fix's metadata: vulnerability title, OWASP category, location, before evidence (probe output excerpt), fix description, after evidence (probe output showing resolution). Add generate-fixes-section function that formats each fix into the Vulnerability Fixes Applied markdown structure with Location, Vulnerability Class, Before (Vulnerable) subsection showing original probe output, Fix Applied description, and After (Fixed) subsection showing resolved state. Handle missing fix directories gracefully by noting fixes are pending. Each fix should reference its location in the fixes/ directory.",
             "status": "pending",
-            "testStrategy": "Test read-fix-docs correctly parses fix documentation structure. Test with missing fixes directory returns empty collection. Verify generate-fixes-section produces properly formatted markdown with all required subsections."
+            "testStrategy": "Test read-fix-docs correctly parses fix documentation structure. Test with missing fixes directory returns empty collection. Verify generate-fixes-section produces properly formatted markdown with all required subsections.",
+            "parentId": "undefined"
           },
           {
             "id": 5,
@@ -738,15 +825,20 @@
             ],
             "details": "Add compile-audit-md function that takes a config map with :out (reports directory) and assembles AUDIT.md in this order: (1) Title header '# Security Audit Report: Ship Application', (2) Quick Start grader instructions from generate-grader-instructions, (3) Audit Metrics Summary table from generate-metrics-table, (4) Attack Surface Analysis sections from generate-attack-surface-sections, (5) Manual Review Findings from generate-manual-review-sections, (6) Vulnerability Fixes Applied from generate-fixes-section. Write assembled content to /Users/sheep/Desktop/Gauntlet/shipshapesec/AUDIT.md using fs/writeFileSync. Add export or main entry point that can be called from the orchestrator in main.cljs after all probes complete. Include timestamp in header showing when audit was generated.",
             "status": "pending",
-            "testStrategy": "Integration test: run compile-audit-md with sample findings.json and fix docs, verify AUDIT.md is created at project root. Verify all sections present in correct order. Test section headers match PRD specification. Verify file is valid markdown that renders correctly."
+            "testStrategy": "Integration test: run compile-audit-md with sample findings.json and fix docs, verify AUDIT.md is created at project root. Verify all sections present in correct order. Test section headers match PRD specification. Verify file is valid markdown that renders correctly.",
+            "parentId": "undefined"
           }
         ]
       }
     ],
     "metadata": {
-      "created": "2026-05-21T17:28:45.818Z",
-      "updated": "2026-05-21T17:43:38.804Z",
-      "description": "Tasks for master context"
+      "version": "1.0.0",
+      "lastModified": "2026-05-21T18:27:48.166Z",
+      "taskCount": 11,
+      "completedCount": 1,
+      "tags": [
+        "master"
+      ]
     }
   }
 }

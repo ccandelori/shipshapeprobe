@@ -4,7 +4,8 @@
   "description": "Security probe TUI for Ship — active probing across auth, WebSocket, input, and dependency surfaces",
   "private": true,
   "scripts": {
-    "probe": "nbb src/shipshape/main.cljs"
+    "probe": "nbb src/shipshape/main.cljs",
+    "test": "nbb test/shipshape/core_test.cljs"
   },
   "dependencies": {
     "nbb": "^1.3.205",
