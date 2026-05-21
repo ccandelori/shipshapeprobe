@@ -168,7 +168,7 @@
         "dependencies": [
           "1"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -176,9 +176,10 @@
             "description": "Create a reusable WebSocket connection wrapper that handles authentication tokens, connection establishment, error handling, and graceful cleanup. This forms the foundation for all subsequent probe tests.",
             "dependencies": [],
             "details": "Implement `create-ws-connection` function that accepts config map with :ws URL and optional :auth-token. Use the 'ws' library from package.json. Handle the full connection lifecycle: open, message, error, close events. Return a promise that resolves with connection object or rejects on connection failure. Include `send-and-wait` helper that sends a message and waits for response with configurable timeout (default 5s). Add `close-connection` for cleanup. Track connection state (connecting, open, closing, closed) to support crash detection. Wrap all operations in try/catch for graceful error handling.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test connection to valid WebSocket server succeeds. Test connection to invalid URL rejects gracefully. Test auth token is included in connection headers when provided. Test send-and-wait times out appropriately when no response. Test connection state tracking accurately reflects actual connection state.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:19:10.133Z"
           },
           {
             "id": 2,
@@ -188,9 +189,10 @@
               1
             ],
             "details": "Implement `test-malformed-json` function that accepts config and ws-connection. Define payload set: `[\"{not:json}\", \"[unclosed\", \"null\", \"undefined\", \"\", \"{{nested\", \"[]\", \"{}\", \"NaN\", \"{'single':'quotes'}\"]`. For each payload: send via ws, capture response with timeout, check if connection dropped (potential crash), analyze response for information leakage (stack traces, internal paths). Generate findings using shipshape.finding/create-finding for: crash on malformed input (critical), stack trace exposure (high), missing error response (medium), verbose error details (low). Include the exact payload in reproduction steps.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Verify all 10+ payloads are sent sequentially. Test that connection drops mid-test are detected as potential crashes. Verify findings include the exact malformed payload for reproduction. Test against mock server that crashes on specific payload to verify crash detection works.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:19:15.056Z"
           },
           {
             "id": 3,
@@ -200,9 +202,10 @@
               1
             ],
             "details": "Implement `test-unexpected-types` function. Test categories: (1) Missing type field - send valid JSON without 'type' key, (2) Invalid type values - send type=null, type=123, type=\"\", type=\"nonexistent_action\", (3) Binary frames - send ArrayBuffer/Uint8Array data when server expects text JSON, (4) Empty messages - send empty string, whitespace only, (5) Mixed frame types - text frame followed immediately by binary. For each test: monitor for crash via connection state, check if server accepts invalid message (lack of error response is a finding), detect if server processes invalid type as valid action. Create findings for: silent acceptance of invalid types (medium), crash on binary data (critical), missing input validation (medium).",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test binary frame sending works correctly with ws library. Verify each message type category is tested. Test that findings correctly categorize silent acceptance vs explicit rejection. Verify reproduction steps show exact message format including binary data as base64.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:19:16.138Z"
           },
           {
             "id": 4,
@@ -212,9 +215,10 @@
               1
             ],
             "details": "Implement `test-oversized-messages` function. Define size progression: [1024 10240 102400 1048576 10485760] (1KB, 10KB, 100KB, 1MB, 10MB). For each size: generate valid JSON payload with 'data' field containing repeated character string of target size, send message, monitor connection state during and after send, track response time, detect if message was silently accepted (no rejection/error). Add crash detection: if connection closes unexpectedly during or immediately after large message, flag as potential crash. Generate findings: acceptance of >1MB without rejection (high severity - DoS risk), server crash on oversized message (critical), no size limit enforced (medium), slow response indicating resource exhaustion (low). Include exact size that caused issue in reproduction steps.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test that messages of each size are actually sent (not truncated). Verify crash detection triggers when connection drops during test. Test timeout handling for slow responses on large messages. Verify findings include the specific size threshold that caused the issue.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:19:17.198Z"
           },
           {
             "id": 5,
@@ -227,14 +231,16 @@
               4
             ],
             "details": "Implement `test-state-manipulation`: Define state sequences based on typical game flow (1) Skip initialization - send game action before join/init message, (2) Duplicate state transitions - send same action twice rapidly, (3) Invalid state jumps - send end-game action immediately after join, (4) Replay attacks - resend previously valid message. For each: check if server accepts invalid state transition, monitor for crashes. Implement `run-probe [config]`: Create WebSocket connection with auth from config, run tests sequentially (connection wrapper first, then malformed-json, unexpected-types, oversized, state-manipulation), aggregate all findings into vector, close connection gracefully, return Promise resolving to findings vector. Include overall crash detection: if connection dies during any test, add finding with last action that caused crash. Handle case where initial connection fails (generate finding and return).",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test run-probe orchestrates all tests in correct order. Verify state manipulation tests detect out-of-order acceptance. Test that findings from all tests are properly aggregated. Verify run-probe handles initial connection failure gracefully. Test that crash during any test phase is properly attributed to the correct test.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:19:18.283Z"
           }
         ],
         "complexity": 6,
         "recommendedSubtasks": 5,
-        "expansionPrompt": "Break down into: (1) WebSocket connection wrapper with auth token support and connection lifecycle handling, (2) test-malformed-json with invalid JSON payload set, (3) test-unexpected-types for wrong message types and binary frames, (4) test-oversized-messages with progressive size testing and crash detection, (5) test-state-manipulation for out-of-order and duplicate state transitions. Include crash detection via connection state monitoring."
+        "expansionPrompt": "Break down into: (1) WebSocket connection wrapper with auth token support and connection lifecycle handling, (2) test-malformed-json with invalid JSON payload set, (3) test-unexpected-types for wrong message types and binary frames, (4) test-oversized-messages with progressive size testing and crash detection, (5) test-state-manipulation for out-of-order and duplicate state transitions. Include crash detection via connection state monitoring.",
+        "updatedAt": "2026-05-21T19:19:18.283Z"
       },
       {
         "id": "4",
@@ -833,9 +839,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T18:27:48.166Z",
+      "lastModified": "2026-05-21T19:19:18.283Z",
       "taskCount": 11,
-      "completedCount": 1,
+      "completedCount": 2,
       "tags": [
         "master"
       ]
