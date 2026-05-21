@@ -21,9 +21,9 @@
    helpers."
   (:require [clojure.string :as str]
             [promesa.core :as p]
-            [shipshape.severity :as sev]
             [shipshape.report.json :as report-json]
             [shipshape.report.markdown :as report-md]
+            [shipshape.severity :as sev]
             [shipshape.tui.browser :as browser]
             [shipshape.tui.dashboard :as dashboard]))
 

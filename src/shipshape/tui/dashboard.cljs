@@ -8,8 +8,8 @@
 
    The runner owns the state atom and calls `render!` after every update.
    Widgets do not poll; they just reflect the snapshot they are handed."
-  (:require [clojure.string :as str]
-            ["neo-blessed" :as blessed]))
+  (:require ["neo-blessed" :as blessed]
+            [clojure.string :as str]))
 
 (def ^:private state-glyphs
   {:pending "[ ]"

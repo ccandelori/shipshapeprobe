@@ -4,9 +4,9 @@
    detail view onto that screen and returns its widget map. Filter state
    (severity / category / search query) is kept in a local atom owned by the
    browser; the runner only owns the screen lifecycle."
-  (:require [clojure.string :as str]
-            [shipshape.report.common :as common]
-            ["neo-blessed" :as blessed]))
+  (:require ["neo-blessed" :as blessed]
+            [clojure.string :as str]
+            [shipshape.report.common :as common]))
 
 (def ^:private severity-colors
   {:critical "red"
