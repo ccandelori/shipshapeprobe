@@ -1,29 +1,29 @@
 # shipshapesec Audit Report
 
-_Generated: 2026-05-21T21:31:44.183Z_
+_Generated: 2026-05-21T21:48:06.057Z_
 
-**Findings:** 46
+**Findings:** 42
 
 ## Severity Summary
 
 | Severity | Count |
 | --- | --- |
-| CRITICAL | 2 |
+| CRITICAL | 3 |
 | HIGH | 30 |
-| MEDIUM | 2 |
-| LOW | 5 |
-| INFO | 7 |
+| MEDIUM | 3 |
+| LOW | 1 |
+| INFO | 5 |
 
 ## Audit Deliverable Metrics
 
 | Metric | Result |
 | --- | --- |
 | Security probe tool | Runnable: Yes |
-| Auth/session vulnerabilities | auth probe could not bootstrap a session (INFO) |
+| Auth/session vulnerabilities | Admin route accessible to non-admin session (CRITICAL) |
 | WebSocket validation failures | Skipped test-malformed-frames (no session cookie) (INFO); Skipped test-oversized-frames (no session cookie) (INFO); Skipped test-unexpected-message-types (no session cookie) (INFO); Skipped test-non-existent-doc (no session cookie) (INFO) |
-| Input sanitization failures | input probe could not bootstrap a session - write-tests skipped (INFO) |
+| Input sanitization failures | Reflected XSS in /api/search/mentions via q (MEDIUM) |
 | High/Critical CVEs in dependencies | Count: 32 — Vulnerable dependency: protobufjs; Vulnerable dependency: path-to-regexp; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: picomatch; Vulnerable dependency: minimatch; Vulnerable dependency: fast-uri; Vulnerable dependency: minimatch; Vulnerable dependency: picomatch; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: fast-uri; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: path-to-regexp; Vulnerable dependency: svgo; Vulnerable dependency: minimatch; Vulnerable dependency: vite; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: minimatch; Vulnerable dependency: hono; Vulnerable dependency: minimatch; Vulnerable dependency: undici; Vulnerable dependency: rollup; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: lodash; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: express-rate-limit; Vulnerable dependency: minimatch; Vulnerable dependency: @hono/node-server |
-| CORS/CSP misconfiguration | Yes — Header: X-Frame-Options missing or weak (LOW); Header: X-Content-Type-Options missing (LOW); Header: Strict-Transport-Security missing (LOW); Header: Referrer-Policy missing or too permissive (LOW); Header: Permissions-Policy missing (LOW); CSP: no report-uri or report-to directive (INFO) |
+| CORS/CSP misconfiguration | Yes — Header: Permissions-Policy missing (LOW); CSP: no report-uri or report-to directive (INFO) |
 | Secrets exposure risk | No |
 | Rate limiting absent on endpoints | /api/documents (MEDIUM) |
 | Verbose error leakage | Yes — Verbose-error: filesystem stack-trace path leaked by /api/documents (MEDIUM) |
@@ -31,20 +31,27 @@ _Generated: 2026-05-21T21:31:44.183Z_
 ## Findings
 ## Auth & Session
 
-### auth probe could not bootstrap a session
+### Admin route accessible to non-admin session
 
-**Severity:** INFO | **Category:** auth
+**Severity:** CRITICAL | **Category:** auth
 
-**Endpoint:** `/api/auth/login`
+**Endpoint:** `/api/admin/users`
 
-**Description:** Auth probe failed to log in against http://localhost:3000. Provide --login email:password or seed dev@ship.local. Reason: HTTP 403
+**Description:** GET /api/admin/users returned HTTP 200 for a session that should not have super-admin rights.
 
 **Reproduction:**
 
-1. POST http://localhost:3000/api/auth/login
-2. Inspect the response body for the failure reason
+1. Login as a non-super-admin
+2. curl -b cookies.txt http://localhost:3000/api/admin/users
+3. Observe 200 response with admin payload
 
-**Recommendation:** Re-run with --login or run `pnpm db:seed` against the target.
+**Evidence:**
+
+```
+{:status 200, :body-preview "{\"success\":true,\"data\":{\"users\":[{\"id\":\"85e62d19-93d4-4661-b88e-30fb8d82e70b\",\"email\":\"alice.chen@ship.local\",\"name\":\"Alice Chen\",\"isSuperAdmin\":false,\"createdAt\":\"2026-05-19T20:14:41.533Z\",\"workspace..."}
+```
+
+**Recommendation:** Gate /api/admin/* behind an is_super_admin guard in addition to authMiddleware.
 
 ## WebSocket
 
@@ -96,20 +103,26 @@ _Generated: 2026-05-21T21:31:44.183Z_
 
 ## Input Sanitization
 
-### input probe could not bootstrap a session - write-tests skipped
+### Reflected XSS in /api/search/mentions via q
 
-**Severity:** INFO | **Category:** input
+**Severity:** MEDIUM | **Category:** input
 
-**Endpoint:** `/api/auth/login`
+**Endpoint:** `/api/search/mentions`
 
-**Description:** Input probe could not authenticate against http://localhost:3000 (HTTP 403). Stored-XSS and length probes were skipped; reflected-XSS and SQLi probes still ran (those endpoints will return 401 without a session, yielding no findings).
+**Description:** Payload "<img src=x onerror=alert(1)>" supplied via the q query parameter was returned un-encoded in the response body of /api/search/mentions.
 
 **Reproduction:**
 
-1. POST http://localhost:3000/api/auth/login with the configured credentials
-2. Inspect the response body for the failure reason
+1. curl '/api/search/mentions' with q=<img src=x onerror=alert(1)>
+2. Inspect response body; payload appears verbatim
 
-**Recommendation:** Re-run with --login email:password against a target seeded with credentials.
+**Evidence:**
+
+```
+{:payload "<img src=x onerror=alert(1)>", :param :q, :status 200, :body-excerpt "{\"people\":[],\"documents\":[{\"id\":\"cb92ddc8-eb43-44a0-a243-be3831b54562\",\"title\":\"<img src=x onerror=alert(1)><script>alert(2)</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\"},{\"id\":\"11defc34-..."}
+```
+
+**Recommendation:** Encode user-controlled values in error and search responses; never reflect raw input into HTML or JSON-embedded HTML.
 
 ## Dependencies
 
@@ -860,98 +873,6 @@ _Generated: 2026-05-21T21:31:44.183Z_
 ```
 
 **Recommendation:** In production, return a sanitized error envelope. Route stack traces and DB errors to server-side logs only; never echo them in the response body.
-
----
-
-### Header: X-Frame-Options missing or weak
-
-**Severity:** LOW | **Category:** static-review
-
-**Endpoint:** `/`
-
-**Description:** X-Frame-Options should be DENY or SAMEORIGIN; actual: nil. Clickjacking via iframe embedding is otherwise unrestricted. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.
-
-**Reproduction:**
-
-1. curl -i http://localhost:3000/
-2. Inspect security-relevant response headers
-
-**Evidence:**
-
-```
-{:x-frame-options nil}
-```
-
-**Recommendation:** Set this header on every HTML response from the API and the static host.
-
----
-
-### Header: X-Content-Type-Options missing
-
-**Severity:** LOW | **Category:** static-review
-
-**Endpoint:** `/`
-
-**Description:** X-Content-Type-Options should be 'nosniff'; actual: nil. Without it browsers may MIME-sniff responses into executable types. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.
-
-**Reproduction:**
-
-1. curl -i http://localhost:3000/
-2. Inspect security-relevant response headers
-
-**Evidence:**
-
-```
-{:x-content-type-options nil}
-```
-
-**Recommendation:** Set this header on every HTML response from the API and the static host.
-
----
-
-### Header: Strict-Transport-Security missing
-
-**Severity:** LOW | **Category:** static-review
-
-**Endpoint:** `/`
-
-**Description:** HSTS is not advertised; a downgrade attack can strip TLS on the next visit. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.
-
-**Reproduction:**
-
-1. curl -i http://localhost:3000/
-2. Inspect security-relevant response headers
-
-**Evidence:**
-
-```
-{:strict-transport-security nil}
-```
-
-**Recommendation:** Set this header on every HTML response from the API and the static host.
-
----
-
-### Header: Referrer-Policy missing or too permissive
-
-**Severity:** LOW | **Category:** static-review
-
-**Endpoint:** `/`
-
-**Description:** Referrer-Policy should be one of #{"no-referrer" "same-origin" "strict-origin" "strict-origin-when-cross-origin"}; actual: nil. Default browser policy leaks the full URL in cross-origin requests. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.
-
-**Reproduction:**
-
-1. curl -i http://localhost:3000/
-2. Inspect security-relevant response headers
-
-**Evidence:**
-
-```
-{:referrer-policy nil}
-```
-
-**Recommendation:** Set this header on every HTML response from the API and the static host.
 
 ---
 

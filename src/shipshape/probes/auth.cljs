@@ -23,15 +23,35 @@
   (or (parse-login-flag (:login config))
       default-creds))
 
+(defn- bootstrap-csrf!
+  "GETs `/api/csrf-token` against `target`, populates `jar` with the
+   csrf-sync cookie, and returns the token string (or nil if the server
+   does not implement the endpoint)."
+  [target jar]
+  (p/let [resp (http/request {:method :get
+                              :url (str target "/api/csrf-token")
+                              :cookie-jar jar
+                              :timeout-ms 5000})]
+    (when (= 200 (:status resp))
+      (try
+        (-> (.parse js/JSON (:body resp))
+            (aget "token"))
+        (catch :default _ nil)))))
+
 (defn login!
-  "POSTs credentials to /api/auth/login and returns a promise of
-   {:ok bool :status int :body str :headers map :jar atom :token-cookie m
-    :error any}. The returned :jar holds whatever cookies the server set."
+  "Bootstraps a CSRF token, then POSTs credentials to /api/auth/login.
+   Returns a promise of {:ok bool :status int :body str :headers map
+   :jar atom :token-cookie m :csrf-token str :error any}. The returned
+   :jar holds whatever cookies the server set; :csrf-token can be reused
+   by subsequent state-changing requests."
   [target creds]
   (let [jar (http/new-jar)]
-    (p/let [resp (http/request
+    (p/let [csrf-token (bootstrap-csrf! target jar)
+            resp (http/request
                   {:method :post
                    :url (str target "/api/auth/login")
+                   :headers (cond-> {}
+                              csrf-token (assoc "x-csrf-token" csrf-token))
                    :body {:email (:email creds) :password (:password creds)}
                    :cookie-jar jar
                    :timeout-ms 5000})
@@ -43,6 +63,7 @@
        :headers (:headers resp)
        :jar jar
        :token-cookie sid
+       :csrf-token csrf-token
        :error (:error resp)})))
 
 (defn shannon-entropy
