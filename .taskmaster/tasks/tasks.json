@@ -260,7 +260,7 @@
           "1",
           "2"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -268,7 +268,7 @@
             "description": "Build a configurable endpoint discovery system that identifies user-facing input fields across API endpoints, supporting both static configuration and pattern-based discovery.",
             "dependencies": [],
             "details": "Create the `discover-endpoints` function in `src/shipshape/probes/input.cljs` that:\n\n1. Reads endpoint definitions from probe config (primary method for reliability)\n2. Supports endpoint format: `{:method :post/:put/:get :path \"/api/...\" :fields [:field1 :field2] :content-type \"application/json\"}`\n3. Optionally crawls common REST API patterns (`/api/*`, `/v1/*`) if auto-discovery enabled\n4. Identifies input field types: JSON body fields, query parameters, form data, URL path segments\n5. Returns normalized endpoint map with method, path, fields, and content-type\n6. Filters endpoints to only those accepting user input (POST, PUT, PATCH primarily)\n\nConfig structure:\n```clojure\n{:endpoints [{:method :post :path \"/api/messages\" :fields [:content :title]}\n             {:method :put :path \"/api/profile\" :fields [:name :bio]}]\n :auto-discover false\n :auth-required true}\n```\n\nIntegrate with http.cljs from Task 2 for authenticated endpoint access.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test with mock config containing various endpoint types. Verify correct field extraction for JSON, form-data, and query param inputs. Test auto-discovery against mock server if enabled. Verify authentication token is properly passed to discovery requests.",
             "parentId": "undefined"
           },
@@ -280,7 +280,7 @@
               1
             ],
             "details": "Implement `test-xss` function that:\n\n1. **Payload injection**: Submit each XSS payload from `xss-payloads` vector to target field\n2. **Reflected XSS detection**: Check immediate response body for unescaped payload reflection\n3. **Stored XSS detection**: Make subsequent GET request to retrieve the data, check if payload persists unescaped\n4. **Detection logic**:\n   - Check if payload appears verbatim (not HTML-encoded)\n   - Look for `<script`, `onerror=`, `javascript:` patterns in response\n   - Compare input payload with output - if identical, XSS present\n5. **Context-aware detection**: Track whether payload in HTML body, attribute, or JavaScript context\n\nCreate finding with:\n```clojure\n{:type :xss\n :subtype :stored/:reflected\n :severity (if stored? :high :medium)\n :field field-name\n :payload payload-used\n :endpoint endpoint-path\n :evidence response-snippet\n :repro-steps [\"curl command with payload\"]}\n```\n\nHandle both JSON and HTML response content types.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test against endpoint that reflects input without encoding (reflected XSS). Test against endpoint that stores and returns unescaped content (stored XSS). Verify proper severity assignment (high for stored, medium for reflected). Test payloads with special characters that might break JSON formatting.",
             "parentId": "undefined"
           },
@@ -292,7 +292,7 @@
               1
             ],
             "details": "Implement `test-sqli` function with three detection methods:\n\n1. **Error-based detection**:\n   - Submit SQLi payloads and scan response for DB error patterns\n   - Match: `SQL syntax`, `mysql_`, `pg_`, `sqlite`, `ORA-`, `SQLSTATE`, `syntax error`\n   - Check HTTP 500 responses for error disclosure\n\n2. **UNION-based detection**:\n   - Attempt UNION SELECT with varying column counts\n   - Check if injected data appears in response\n\n3. **Blind/timing-based detection**:\n   - Submit timing payload: `' OR SLEEP(3)--` or `'; WAITFOR DELAY '0:0:3'--`\n   - Measure response time delta (>2.5s indicates SQLi)\n   - Compare against baseline request time\n\n4. **Payload variations**: Test with different quote styles, comment formats\n\nCreate finding with:\n```clojure\n{:type :sql-injection\n :detection-method :error-based/:union/:blind-timing\n :severity :critical\n :field field-name\n :payload payload-used\n :evidence error-message-or-timing-delta\n :repro-steps [\"curl command\"]}\n```\n\nAll SQLi findings are critical severity regardless of detection method.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test error-based detection against endpoint returning raw DB errors. Test timing detection with mock endpoint that has actual delay. Verify timing threshold avoids false positives on slow endpoints. Test with parameterized queries (should not trigger). Measure and set appropriate baseline for timing comparison.",
             "parentId": "undefined"
           },
@@ -304,7 +304,7 @@
               1
             ],
             "details": "Implement `test-length-limits` function:\n\n1. **Progressive size testing**:\n   - Generate test strings at sizes: 100, 1000, 10000, 100000, 1000000 chars\n   - Use repeating pattern for easy verification: `(apply str (repeat n \"A\"))`\n\n2. **Response analysis**:\n   - **Proper rejection**: 400/413 status with clear error message (PASS)\n   - **Silent truncation**: 200 status but data shortened (finding: medium)\n   - **Full acceptance of oversized**: 200 status with full data stored (finding: low-medium)\n   - **Server error/crash**: 500 status or timeout (finding: high)\n\n3. **Truncation detection**: Compare stored data length vs submitted length\n\n4. **Memory/timeout detection**: Set reasonable timeout, flag if exceeded\n\nCreate finding with:\n```clojure\n{:type :length-validation\n :subtype :missing/:truncation/:crash\n :severity (case subtype :crash :high :truncation :medium :missing :low)\n :field field-name\n :tested-size size-in-chars\n :accepted-size actual-stored-size\n :endpoint endpoint-path\n :repro-steps [\"curl with large payload\"]}\n```",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test against endpoint with known 255-char limit (should reject at 1000). Test against endpoint with no limit (should accept all). Test truncation detection accuracy. Verify timeout handling doesn't cause false positives. Test memory-safe string generation for 1MB payloads.",
             "parentId": "undefined"
           },
@@ -314,7 +314,7 @@
             "description": "Build payload encoding utilities that properly escape special characters for different content types (JSON, form-data, query params) and generate accurate reproduction curl commands.",
             "dependencies": [],
             "details": "Create encoding utilities in `src/shipshape/probes/input.cljs`:\n\n1. **`encode-payload` multimethod** by content-type:\n   - JSON body: Escape quotes, backslashes, control chars in string values\n   - Form-data: URL-encode (`%3C` for `<`, `%22` for `\"`, etc.)\n   - Query params: URL-encode with `encodeURIComponent` equivalent\n   - Raw/text: No encoding (for edge case testing)\n\n2. **`format-request-body`**: Build proper request body structure\n   ```clojure\n   (format-request-body :json {:field \"value\"}) => \"{\\\"field\\\":\\\"value\\\"}\"\n   (format-request-body :form {:field \"<script>\"}) => \"field=%3Cscript%3E\"\n   ```\n\n3. **`generate-curl-command`**: Create reproducible curl for findings\n   ```clojure\n   (generate-curl-command {:method :post :path \"/api/msg\" :body {...} :headers {...}})\n   => \"curl -X POST 'http://target/api/msg' -H 'Content-Type: application/json' -d '{...}'\"\n   ```\n\n4. Handle multi-byte characters (UTF-8) correctly\n5. Preserve payload integrity - encoding must be reversible for verification",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test JSON encoding with payloads containing quotes and backslashes. Test URL encoding preserves XSS payload structure when decoded. Verify generated curl commands are valid and executable. Test with Unicode characters in payloads. Round-trip test: encode then decode should match original.",
             "parentId": "undefined"
           },
@@ -330,7 +330,7 @@
               5
             ],
             "details": "Implement `run-probe` function as the main entry point:\n\n1. **Orchestration flow**:\n   ```clojure\n   (defn run-probe [config token]\n     (let [endpoints (discover-endpoints config)\n           findings (atom [])]\n       (doseq [endpoint endpoints\n               field (:fields endpoint)]\n         ;; Run all test types per field\n         (swap! findings concat (test-xss config endpoint field token))\n         (swap! findings concat (test-sqli config endpoint field token))\n         (swap! findings concat (test-length-limits config endpoint field token)))\n       @findings))\n   ```\n\n2. **Severity assignment rules**:\n   - SQL injection: always `:critical`\n   - Stored XSS: `:high`\n   - Reflected XSS: `:medium`\n   - Length validation crash: `:high`\n   - Length validation missing: `:low`\n   - Length truncation: `:medium`\n\n3. **Progress tracking**: Log current endpoint/field being tested\n4. **Error handling**: Catch per-test failures, continue testing other fields\n5. **Rate limiting**: Optional delay between requests to avoid overwhelming target\n6. **Finding deduplication**: Group similar findings (same vuln type + endpoint)\n7. **Return findings** in standard format compatible with report generation (Task 7)\n\nIntegrate with http.cljs for authenticated requests using provided token.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test full probe run against mock server with known vulnerabilities. Verify all endpoint/field combinations are tested. Test error recovery when one endpoint fails. Verify severity assignment matches guidelines. Test finding deduplication logic. Verify output format matches Task 7 report input requirements.",
             "parentId": "undefined"
           }
