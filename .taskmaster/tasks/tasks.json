@@ -77,7 +77,7 @@
         "dependencies": [
           "1"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -85,9 +85,10 @@
             "description": "Create HTTP client wrapper using Node's https/http modules with cookie handling, header management, and login functionality that all auth tests depend on.",
             "dependencies": [],
             "details": "Create `src/shipshape/http.cljs` with:\n1. Require Node's https, http, and url modules via js interop\n2. `request` function accepting {:method, :url, :headers, :body, :timeout} and returning Promise resolving to {:status, :headers, :body}\n3. `parse-cookies` helper to extract Set-Cookie headers into a map\n4. `get` and `post` convenience functions wrapping `request`\n5. `login` function that POSTs to /auth/login with credentials from config, extracts and returns session token (from cookie or Authorization header)\n6. Handle both http:// and https:// URLs based on protocol\n7. Implement proper error handling for connection failures, timeouts\n8. Store cookies between requests for session persistence\n9. Support custom headers including Authorization Bearer tokens",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests in test/shipshape/http_test.cljs: (1) request function returns promise with correct structure, (2) parse-cookies correctly extracts Set-Cookie headers, (3) login function calls correct endpoint with credentials, (4) HTTP vs HTTPS protocol selection works, (5) timeout handling triggers error, (6) mock server integration test for full login flow",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:22.813Z"
           },
           {
             "id": 2,
@@ -97,9 +98,10 @@
               1
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-weak-tokens` function:\n1. Accept config and token as parameters\n2. Implement `calculate-entropy` helper: for string of length n with charset c, entropy = n * log2(c)\n3. Check token length < 32 characters (low entropy flag)\n4. Detect predictable patterns: sequential numbers, timestamps, base64 of simple values\n5. If token looks like JWT (three dot-separated base64 segments), decode header\n6. Check for alg: 'none' vulnerability - create token with none algorithm, send to protected endpoint\n7. Check for weak algorithms: HS256 with guessable secrets (try common secrets like 'secret', 'password')\n8. Return vector of findings using shipshape.finding/make-finding with:\n   - :category :auth\n   - :severity :medium for weak entropy, :critical for JWT none algorithm bypass\n   - :repro-steps with exact curl commands showing the vulnerability",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests: (1) calculate-entropy returns correct values for known strings, (2) short tokens (< 32 chars) generate findings, (3) JWT with alg:none detected, (4) sequential/predictable patterns flagged, (5) strong tokens (256-bit random) pass without findings, (6) mock HTTP responses for JWT none algorithm test",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:23.868Z"
           },
           {
             "id": 3,
@@ -109,9 +111,10 @@
               1
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-token-expiry` function:\n1. Accept config and token parameters\n2. If token is JWT: base64-decode payload, extract `exp` claim (Unix timestamp)\n3. Calculate time-to-expiry: exp - current time in seconds\n4. Flag if exp is missing (infinite session) or > 86400 seconds (24 hours)\n5. If token is from Set-Cookie header: parse Expires or Max-Age attributes\n6. `parse-cookie-expiry` helper: extract Max-Age (seconds) or parse Expires date string\n7. Flag if cookie has no expiry attributes (session cookie that never expires)\n8. Flag if expiry > 24 hours (configurable threshold in config)\n9. Return findings with:\n   - :severity :medium for > 24h expiry, :high for no expiry\n   - :description explaining the risk of long-lived sessions\n   - :repro-steps showing how to decode/inspect the token",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests: (1) JWT with exp in 1 hour passes, (2) JWT with exp in 7 days generates finding, (3) JWT with no exp claim generates high severity finding, (4) Cookie with Max-Age=3600 passes, (5) Cookie with no Max-Age/Expires generates finding, (6) parse-cookie-expiry handles various date formats",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:24.922Z"
           },
           {
             "id": 4,
@@ -121,9 +124,10 @@
               1
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-unauth-routes` function:\n1. Accept config parameter (no token - testing unauthenticated access)\n2. Define protected-endpoints vector: [\"/api/users\", \"/api/admin\", \"/api/projects\", \"/api/messages\", \"/api/profile\", \"/api/settings\"]\n3. Allow additional endpoints from config if specified\n4. For each endpoint: send GET request without Authorization header or cookies\n5. Check response status: 401 or 403 = properly protected, 200/2xx = vulnerability\n6. Also test common HTTP methods: GET, POST, PUT, DELETE\n7. Generate finding for each unprotected endpoint with:\n   - :severity :high (authentication bypass)\n   - :category :auth\n   - :title \"Unauthenticated access to [endpoint]\"\n   - :repro-steps with exact curl command\n8. Handle and report connection errors gracefully",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests: (1) endpoint returning 401 generates no finding, (2) endpoint returning 200 generates high severity finding, (3) all HTTP methods tested per endpoint, (4) connection errors handled gracefully, (5) custom endpoints from config are included, (6) repro-steps contain valid curl commands",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:25.976Z"
           },
           {
             "id": 5,
@@ -133,9 +137,10 @@
               1
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `test-privilege-escalation` function:\n1. Accept config and token (regular user's session token)\n2. IDOR testing:\n   - Extract current user ID from token (if JWT) or from /api/me endpoint\n   - Generate other user IDs: current_id - 1, current_id + 1, 1, 2, 999\n   - Test accessing: /api/users/{other_id}, /api/projects/{other_id}/*, /api/messages/{other_id}\n   - Flag if 200 returned with data for resources belonging to other users\n3. Admin operation testing:\n   - Attempt DELETE /api/users/{some_id} (admin-only operation)\n   - Attempt PUT /api/users/{some_id}/role with {role: 'admin'}\n   - Attempt GET /api/admin/* endpoints\n   - Flag if any operation succeeds (200/201/204) instead of 403\n4. Generate findings with:\n   - :severity :critical for successful privilege escalation\n   - :title specifying exact escalation type (IDOR vs admin bypass)\n   - :repro-steps with exact curl commands including Authorization header",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests: (1) accessing own resources generates no finding, (2) accessing other user's resource (200) generates critical finding, (3) admin endpoint returning 403 generates no finding, (4) admin endpoint returning 200 generates critical finding, (5) IDOR test covers multiple ID variations, (6) repro-steps include auth token in curl command",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:27.031Z"
           },
           {
             "id": 6,
@@ -149,14 +154,16 @@
               5
             ],
             "details": "In `src/shipshape/probes/auth.cljs`, implement `run-probe` function:\n1. Accept config map with :target, :login (email:password), and other settings\n2. If :login provided, call http/login to obtain session token; store for subsequent tests\n3. If login fails, return single critical finding about auth endpoint failure\n4. Run all test functions in order:\n   - (test-weak-tokens config token)\n   - (test-token-expiry config token)\n   - (test-unauth-routes config) - no token intentionally\n   - (test-privilege-escalation config token)\n5. Use `concat` to aggregate all findings into single vector\n6. Filter out nil values from test functions that found nothing\n7. Add probe metadata: probe start time, probe end time, target URL\n8. Return {:probe :auth, :findings [...], :metadata {...}}\n9. Handle exceptions in individual tests gracefully - log error, continue with next test\n10. Ensure async handling works properly (all HTTP calls are Promise-based)",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Integration tests: (1) run-probe returns correct structure with :probe, :findings, :metadata keys, (2) failed login returns critical finding about auth failure, (3) all four test functions are called, (4) findings from all tests are aggregated, (5) probe continues after individual test failure, (6) async Promise chain completes successfully, (7) full integration test against mock server",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T19:00:28.094Z"
           }
         ],
         "complexity": 7,
         "recommendedSubtasks": 6,
-        "expansionPrompt": "Break down into: (1) http.cljs wrapper module using Node https/http modules with cookie/header handling, (2) test-weak-tokens including entropy analysis and JWT 'none' algorithm check, (3) test-token-expiry for JWT exp claim and cookie Max-Age parsing, (4) test-unauth-routes for protected endpoint enumeration and 401/403 detection, (5) test-privilege-escalation for IDOR and admin operation attempts, (6) run-probe orchestration and finding aggregation. Each subtask should include mock tests."
+        "expansionPrompt": "Break down into: (1) http.cljs wrapper module using Node https/http modules with cookie/header handling, (2) test-weak-tokens including entropy analysis and JWT 'none' algorithm check, (3) test-token-expiry for JWT exp claim and cookie Max-Age parsing, (4) test-unauth-routes for protected endpoint enumeration and 401/403 detection, (5) test-privilege-escalation for IDOR and admin operation attempts, (6) run-probe orchestration and finding aggregation. Each subtask should include mock tests.",
+        "updatedAt": "2026-05-21T19:00:28.094Z"
       },
       {
         "id": "3",
@@ -833,9 +840,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T18:27:48.166Z",
+      "lastModified": "2026-05-21T19:00:28.094Z",
       "taskCount": 11,
-      "completedCount": 1,
+      "completedCount": 2,
       "tags": [
         "master"
       ]
