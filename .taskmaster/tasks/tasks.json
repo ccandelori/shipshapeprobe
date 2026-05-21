@@ -815,7 +815,7 @@
         "description": "Generate the final AUDIT.md file at the project root that serves as the complete audit deliverable, including populated metrics table, attack surface summaries, manual review conclusions, fix documentation with before/after evidence, and grader run instructions.",
         "details": "Create `AUDIT.md` at `/Users/sheep/Desktop/Gauntlet/shipshapesec/AUDIT.md` with the following structure:\n\n## 1. Grader Run Instructions (Opening Section)\n```markdown\n# Security Audit Report: Ship Application\n\n## Quick Start (Grader Instructions)\n\nRun the full audit with a single command:\n\n\\`\\`\\`bash\n./run.sh --target http://localhost:3000 --ws ws://localhost:3000 --ship-dir ../ship --headless --out ./reports\n\\`\\`\\`\n\nPrerequisites:\n- Node.js >= 18\n- Ship instance running at http://localhost:3000 with WebSocket at ws://localhost:3000\n- Ship repo with node_modules at ../ship (for npm audit)\n```\n\n## 2. Audit Deliverable Metrics Table\nParse data from `reports/findings.json` to populate the table specified in the PRD:\n\n```markdown\n## Audit Metrics Summary\n\n| Metric | Result |\n|--------|--------|\n| Security probe tool | Runnable (Yes) |\n| Auth/session vulnerabilities found | [List from findings.json where category=:auth] |\n| WebSocket validation failures | [List from findings.json where category=:websocket] |\n| Input sanitization failures | [List from findings.json where category=:input] |\n| High/Critical CVEs in dependencies | [Count + list from findings.json where category=:deps] |\n| CORS/CSP misconfiguration | [Yes/No + details from static-review findings] |\n| Secrets exposure risk | [Yes/No + details from static-review findings] |\n| Rate limiting absent on endpoints | [List of endpoints from static-review findings] |\n| Verbose error leakage | [Yes/No + examples from static-review findings] |\n```\n\nImplementation approach:\n- Read `reports/findings.json` after post-fix probe run\n- Group findings by category\n- Filter by severity for each row\n- Format as markdown table with severity annotations\n\n## 3. Per-Attack-Surface Summary Sections\n```markdown\n## Attack Surface Analysis\n\n### Authentication and Session Handling\n[Summary of auth probe findings]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### WebSocket Message Validation  \n[Summary of websocket probe findings]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### Input Sanitization\n[Summary of input probe findings including XSS, SQLi, length validation]\n[Reference: See reports/findings.md for detailed reproduction steps]\n\n### Dependency Vulnerabilities\n[Summary of npm audit findings with CVE list]\n[Reference: See reports/findings.md for detailed reproduction steps]\n```\n\n## 4. Manual Review Conclusions Section\n```markdown\n## Manual Review Findings\n\n### CORS Configuration\n[Analysis of Access-Control-Allow-Origin headers]\n[Cross-reference with static-review probe findings]\n\n### CSP Configuration\n[Analysis of Content-Security-Policy headers]\n[Whether CSP is present/properly configured]\n\n### Secrets and Environment Variables\n[Analysis of secret exposure risk]\n[Evidence from bundle inspection or log analysis]\n\n### Rate Limiting\n[List of endpoints without rate limiting]\n[Test methodology and results]\n\n### Error Message Verbosity\n[Whether stack traces, SQL, or internal paths leak]\n[Specific examples from probe output]\n```\n\n## 5. Improvement Section with Fix Evidence\n```markdown\n## Vulnerability Fixes Applied\n\n### Fix 1: [Vulnerability Title]\n**Location:** `fixes/fix-01/`\n\n**Vulnerability Class:** [OWASP category]\n\n**Before (Vulnerable):**\n- Probe output showing vulnerability present\n- Screenshot or output excerpt as evidence\n\n**Fix Applied:**\n[Description of code change]\n\n**After (Fixed):**\n- Probe output showing vulnerability resolved\n- Screenshot or output excerpt as evidence\n\n### Fix 2: [Vulnerability Title]\n**Location:** `fixes/fix-02/`\n[Same structure as Fix 1]\n```\n\n## Implementation Script\nCreate a ClojureScript script `src/shipshape/report/audit_md.cljs`:\n\n```clojure\n(ns shipshape.report.audit-md\n  (:require [\"fs\" :as fs]\n            [clojure.string :as str]))\n\n(defn read-findings [reports-dir]\n  (let [json-path (str reports-dir \"/findings.json\")]\n    (when (fs/existsSync json-path)\n      (js/JSON.parse (fs/readFileSync json-path \"utf8\")))))\n\n(defn group-by-category [findings]\n  (group-by :category findings))\n\n(defn generate-metrics-table [findings]\n  ;; Generate markdown table from grouped findings\n  )\n\n(defn generate-attack-surface-sections [findings]\n  ;; Generate per-category summaries\n  )\n\n(defn read-fix-docs [fixes-dir]\n  ;; Read fix-01.md, fix-02.md etc.\n  )\n\n(defn compile-audit-md [config]\n  (let [findings (read-findings (:out config))\n        fixes (read-fix-docs \"fixes\")]\n    ;; Assemble final AUDIT.md\n    (fs/writeFileSync \"AUDIT.md\" (str/join \"\\n\" sections))))\n```\n\n## Key Integration Points\n- Reads from `reports/findings.json` generated by Task 7\n- Reads from `fixes/fix-01/`, `fixes/fix-02/` created by Task 10\n- Cross-references `reports/findings.md` for detailed repro steps\n- Should run AFTER Task 10 completes so metrics reflect post-fix state",
         "testStrategy": "1. **Metrics Table Accuracy**: Run probe, generate AUDIT.md, verify each table row matches findings.json data\n2. **Completeness Check**: Verify all 9 metric rows from PRD spec are present and populated\n3. **Fix Evidence Validation**: Confirm fixes/fix-01/ and fixes/fix-02/ are referenced with actual before/after evidence\n4. **Cross-Reference Integrity**: Verify all \"See reports/findings.md\" links point to valid content\n5. **Grader Command Test**: Run the single-command instruction on fresh Ship instance, verify it produces valid output\n6. **Markdown Validity**: Parse AUDIT.md with markdown parser, verify no syntax errors\n7. **Severity Annotations**: Verify each finding in metrics table includes severity level\n8. **Manual Review Section**: Verify CORS, CSP, Secrets, Rate-limit, and Error verbosity each have dedicated subsections\n9. **Post-Fix Verification**: Run probe before fix, apply fixes, run probe after, verify AUDIT.md shows improvement in relevant metrics",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           "10"
         ],
@@ -827,9 +827,10 @@
             "description": "Build the core ClojureScript module at src/shipshape/report/audit_md.cljs that reads and parses findings.json, groups findings by category (auth, websocket, input, deps, static-review), and provides helper functions for extracting metrics data.",
             "dependencies": [],
             "details": "Create src/shipshape/report/audit_md.cljs with these functions: (1) read-findings that reads and parses reports/findings.json using fs/readFileSync and js/JSON.parse, (2) group-by-category that groups findings array by :category field, (3) filter-by-severity that filters findings for specific severity levels, (4) count-cves that extracts CVE count from deps category findings, (5) extract-metric-data that returns a map with computed values for each of the 9 PRD metrics rows. Handle case where findings.json doesn't exist by returning empty collections. Use (:require [\"fs\" :as fs] [clojure.string :as str]).",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit test read-findings with mock JSON file. Test group-by-category returns correct groupings. Verify filter-by-severity handles all severity levels. Test count-cves with sample deps findings containing CVE identifiers.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:59:06.180Z"
           },
           {
             "id": 2,
@@ -839,9 +840,10 @@
               1
             ],
             "details": "Add generate-grader-instructions function that returns the markdown string for the Quick Start section including the run.sh command, prerequisites list, and Node.js version requirement. Add generate-metrics-table function that takes the findings data and generates the 9-row markdown table: Security probe tool (always Yes), Auth/session vulnerabilities (list from auth category), WebSocket validation failures (list from websocket category), Input sanitization failures (list from input category), High/Critical CVEs in dependencies (count + list from deps category filtered by severity), CORS/CSP misconfiguration (Yes/No from static-review), Secrets exposure risk (Yes/No from static-review), Rate limiting absent (list of endpoints from static-review), Verbose error leakage (Yes/No + examples from static-review). Each row should include severity annotations where applicable.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test generate-grader-instructions returns valid markdown with correct command. Test generate-metrics-table with various findings configurations. Verify table format matches PRD specification. Test with empty findings returns appropriate defaults.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:59:06.183Z"
           },
           {
             "id": 3,
@@ -851,9 +853,10 @@
               1
             ],
             "details": "Add generate-attack-surface-sections function that creates markdown for each attack surface: Authentication and Session Handling (summarizing auth probe findings with reference to findings.md), WebSocket Message Validation (summarizing websocket probe findings), Input Sanitization (summarizing XSS, SQLi, length validation findings from input probes), Dependency Vulnerabilities (npm audit summary with CVE list). Add generate-manual-review-sections function that creates sections for: CORS Configuration (Access-Control-Allow-Origin analysis), CSP Configuration (Content-Security-Policy analysis), Secrets and Environment Variables (exposure risk analysis), Rate Limiting (endpoints without rate limiting list), Error Message Verbosity (stack trace/SQL/path leakage examples). Extract relevant details from static-review category findings for manual review sections.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test attack surface sections contain correct category findings. Verify manual review sections correctly extract CORS/CSP/secrets/rate-limit/error verbosity data from static-review findings. Test markdown formatting renders correctly.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:59:06.185Z"
           },
           {
             "id": 4,
@@ -863,9 +866,10 @@
               1
             ],
             "details": "Add read-fix-docs function that reads markdown files from fixes/ subdirectories (fix-01/, fix-02/), parsing each fix's metadata: vulnerability title, OWASP category, location, before evidence (probe output excerpt), fix description, after evidence (probe output showing resolution). Add generate-fixes-section function that formats each fix into the Vulnerability Fixes Applied markdown structure with Location, Vulnerability Class, Before (Vulnerable) subsection showing original probe output, Fix Applied description, and After (Fixed) subsection showing resolved state. Handle missing fix directories gracefully by noting fixes are pending. Each fix should reference its location in the fixes/ directory.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Test read-fix-docs correctly parses fix documentation structure. Test with missing fixes directory returns empty collection. Verify generate-fixes-section produces properly formatted markdown with all required subsections.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:59:06.187Z"
           },
           {
             "id": 5,
@@ -877,18 +881,20 @@
               4
             ],
             "details": "Add compile-audit-md function that takes a config map with :out (reports directory) and assembles AUDIT.md in this order: (1) Title header '# Security Audit Report: Ship Application', (2) Quick Start grader instructions from generate-grader-instructions, (3) Audit Metrics Summary table from generate-metrics-table, (4) Attack Surface Analysis sections from generate-attack-surface-sections, (5) Manual Review Findings from generate-manual-review-sections, (6) Vulnerability Fixes Applied from generate-fixes-section. Write assembled content to /Users/sheep/Desktop/Gauntlet/shipshapesec/AUDIT.md using fs/writeFileSync. Add export or main entry point that can be called from the orchestrator in main.cljs after all probes complete. Include timestamp in header showing when audit was generated.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Integration test: run compile-audit-md with sample findings.json and fix docs, verify AUDIT.md is created at project root. Verify all sections present in correct order. Test section headers match PRD specification. Verify file is valid markdown that renders correctly.",
-            "parentId": "undefined"
+            "parentId": "undefined",
+            "updatedAt": "2026-05-21T21:59:06.201Z"
           }
-        ]
+        ],
+        "updatedAt": "2026-05-21T21:59:06.201Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-21T21:57:18.093Z",
+      "lastModified": "2026-05-21T21:59:06.201Z",
       "taskCount": 11,
-      "completedCount": 10,
+      "completedCount": 11,
       "tags": [
         "master"
       ]
