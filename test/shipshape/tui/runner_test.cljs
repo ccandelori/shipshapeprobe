@@ -107,13 +107,10 @@
                     (testing "prints the file-path summary"
                       (is (some #(re-find #"findings\.json" %) lines))
                       (is (some #(re-find #"findings\.md" %) lines))
-                      (is (some #(re-find #"exit-code=4" %) lines)))
-                    (rm-rf dir)
-                    (done)))
+                      (is (some #(re-find #"exit-code=4" %) lines)))))
           (p/catch (fn [e]
-                     (rm-rf dir)
-                     (is (nil? e) "promise should not reject")
-                     (done)))))))
+                     (is (nil? e) "promise should not reject")))
+          (p/finally (fn [_ _] (rm-rf dir) (done)))))))
 
 (deftest run-headless-empty-probe-list
   (async done
@@ -123,9 +120,10 @@
                     (is (= [] (:findings result)))
                     (is (= 0 (:exit-code result)))
                     (is (nil? (:max-severity result)))
-                    (is (fs/existsSync (path/join dir "findings.json")))
-                    (rm-rf dir)
-                    (done)))))))
+                    (is (fs/existsSync (path/join dir "findings.json")))))
+          (p/catch (fn [e]
+                     (is (nil? e) "promise should not reject")))
+          (p/finally (fn [_ _] (rm-rf dir) (done)))))))
 
 (deftest run-headless-survives-probe-error
   (async done
@@ -137,9 +135,10 @@
                     (testing "one bad probe does not abort the run"
                       (is (= 2 (count (:findings result))))
                       (is (= :high (:max-severity result)))
-                      (is (= 3 (:exit-code result))))
-                    (rm-rf dir)
-                    (done)))))))
+                      (is (= 3 (:exit-code result))))))
+          (p/catch (fn [e]
+                     (is (nil? e) "promise should not reject")))
+          (p/finally (fn [_ _] (rm-rf dir) (done)))))))
 
 (deftest run-tui-exists
   (testing "run-tui is a public 2-arity entry point"

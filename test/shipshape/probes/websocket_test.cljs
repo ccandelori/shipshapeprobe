@@ -92,10 +92,9 @@
     (p/let [port (listen server)
             cfg {:target (str "http://127.0.0.1:" port)
                  :ws (str "ws://127.0.0.1:" port)
-                 :session-cookie good-cookie}
-            result (f cfg)
-            _ (close-server server)]
-      result)))
+                 :session-cookie good-cookie}]
+      (-> (f cfg)
+          (p/finally (fn [_ _] (close-server server)))))))
 
 (deftest unauth-probe-good-server
   (async done

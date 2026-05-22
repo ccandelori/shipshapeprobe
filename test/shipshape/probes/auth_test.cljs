@@ -56,6 +56,15 @@
   (and (sequential? findings)
        (every? f/valid? findings)))
 
+(defn- fail-on-reject
+  "Returns a handler suitable for `p/catch` that asserts a rejection-free
+   chain and calls `done`. Without this, a rejected promise causes the
+   `clojure.test` async block to hang instead of failing deterministically."
+  [done]
+  (fn [e]
+    (is (nil? e) (str "async chain rejected: " e))
+    (done)))
+
 (deftest pure-helpers
   (testing "shannon-entropy"
     (is (= 0.0 (auth/shannon-entropy "")))
@@ -173,7 +182,8 @@
                       (is (every? #(seq (:repro %)) findings))
                       (is (not-any? #(str/includes? (:endpoint %) "/api/admin/users")
                                     findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-unauth-routes-quiet-when-401
   (async done
@@ -185,7 +195,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-privilege-escalation-idor
   (async done
@@ -204,7 +215,8 @@
                           (is (some? idor))
                           (is (= :high (:severity idor))))
                         (is (not-any? #(re-find #"Admin route" (:title %)) findings))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-privilege-escalation-admin
   (async done
@@ -222,7 +234,8 @@
                         (let [adm (first (filter #(re-find #"Admin route" (:title %)) findings))]
                           (is (some? adm))
                           (is (= :critical (:severity adm))))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest run-probe-happy-path
   (async done
@@ -239,7 +252,8 @@
                       (is (valid-findings? findings))
                       ;; All probe sub-tests should pass against a clean server.
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest run-probe-emits-info-on-login-failure
   (async done
@@ -255,7 +269,8 @@
                         (is (= :info (:severity f)))
                         (is (= :auth (:category f)))
                         (is (re-find #"bootstrap" (:title f))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest run-probe-vulnerable-server
   (async done
@@ -281,7 +296,8 @@
                       (is (some #(re-find #"IDOR" (:title %)) findings))
                       (is (some #(re-find #"Admin route" (:title %)) findings))
                       (is (some #(re-find #"Unauthenticated" (:title %)) findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (js/process.exit (if (or (pos? (:fail m)) (pos? (:error m))) 1 0)))

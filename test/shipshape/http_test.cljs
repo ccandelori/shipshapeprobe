@@ -30,6 +30,15 @@
     (-> (p/do! (test-body state))
         (p/finally (fn [_ _] (http/set-fetch! prev))))))
 
+(defn- fail-on-reject
+  "Returns a handler suitable for `p/catch` that asserts a rejection-free
+   chain and calls `done`. Without this, a rejected promise causes the
+   `clojure.test` async block to hang instead of failing deterministically."
+  [done]
+  (fn [e]
+    (is (nil? e) (str "async chain rejected: " e))
+    (done)))
+
 (deftest jar-roundtrip
   (testing "absorb-set-cookie! parses Set-Cookie and stores by host"
     (let [jar (http/new-jar)
@@ -82,7 +91,8 @@
                         (is (= "GET" (.-method opts)))
                         (is (= "application/json" (get sent-headers "accept")))
                         (is (= "manual" (.-redirect opts))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest request-json-body-encoding
   (async done
@@ -101,7 +111,8 @@
                         (is (= "POST" (.-method opts)))
                         (is (= "application/json" (get sent-headers "content-type")))
                         (is (= "{\"email\":\"a@b\",\"password\":\"p\"}" (.-body opts))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest request-with-cookie-jar
   (async done
@@ -130,7 +141,8 @@
                         (let [second-call (second (:calls @state))
                               sent (js->clj (.-headers (:opts second-call)))]
                           (is (= "session_id=tok-1" (get sent "cookie"))))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest request-network-error-captured
   (async done

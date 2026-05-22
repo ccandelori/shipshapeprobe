@@ -80,6 +80,15 @@
               :body "{\"success\":true}"
               :set-cookies ["session_id=f47ac10b58cc4372a5670e02b2c3d479f47ac10b58cc4372a5670e02b2c3d479; Max-Age=900; HttpOnly; Path=/"]}}])
 
+(defn- fail-on-reject
+  "Returns a handler suitable for `p/catch` that asserts a rejection-free
+   chain and calls `done`. Without this, a rejected promise causes the
+   `clojure.test` async block to hang instead of failing deterministically."
+  [done]
+  (fn [e]
+    (is (nil? e) (str "async chain rejected: " e))
+    (done)))
+
 ;; ---------------------------------------------------------------------------
 ;; Pure helpers.
 
@@ -181,14 +190,16 @@
                                                (get-in f [:evidence :payload])))
                                     doc-hits))
                           (is (every? #(seq (:repro %)) doc-hits)))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-xss-stored-quiet-when-no-jar
   (async done
     (-> (input/test-xss-stored! {:target "http://api.test" :jar nil})
         (p/then (fn [findings]
                   (is (= [] findings))
-                  (done))))))
+                  (done)))
+        (p/catch (fail-on-reject done)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Reflected XSS.
@@ -219,7 +230,8 @@
                           (is (every? #(= :medium (:severity %)) mentions))
                           (is (every? #(seq (:repro %)) mentions))
                           (is (every? #(= :input (:category %)) mentions)))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-xss-reflected-quiet-on-escaped-server
   (async done
@@ -231,7 +243,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; SQL injection.
@@ -255,7 +268,8 @@
                         (is (pos? (count hits)))
                         (is (every? #(= :high (:severity %)) hits))
                         (is (every? #(= :input (:category %)) hits)))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-sqli-flags-timing
   (async done
@@ -275,7 +289,8 @@
                         (is (pos? (count hits))
                             "timing anomaly must surface as a finding")
                         (is (every? #(= :high (:severity %)) hits)))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-sqli-flags-boolean-divergence
   (async done
@@ -298,7 +313,8 @@
                         (is (pos? (count hits))
                             "boolean divergence must surface as a finding")
                         (is (every? #(= :high (:severity %)) hits)))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-sqli-quiet-on-safe-server
   (async done
@@ -311,7 +327,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Length validation.
@@ -338,7 +355,8 @@
                           (is (every? #(= :medium (:severity %)) hits))
                           (is (every? #(true? (get-in % [:evidence :stack-trace-leaked?]))
                                       hits)))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-length-flags-1mb-accepted
   (async done
@@ -368,14 +386,16 @@
                           (is (= 1048576 (get-in (first doc-hits) [:evidence :size])))
                           (is (empty? iss-hits)
                               "400 rejection must not fire any finding"))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-length-quiet-when-no-jar
   (async done
     (-> (input/test-length! {:target "http://api.test" :jar nil})
         (p/then (fn [findings]
                   (is (= [] findings))
-                  (done))))))
+                  (done)))
+        (p/catch (fail-on-reject done)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Orchestration.
@@ -396,7 +416,8 @@
                         (is (some? bootstrap))
                         (is (= :info (:severity bootstrap)))
                         (is (= :input (:category bootstrap))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest run-probe-clean-server-empty
   (async done
@@ -420,7 +441,8 @@
                       (is (valid-findings? findings))
                       (is (empty? findings)
                           "clean server: no bootstrap finding, no XSS/SQLi/length findings")
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest run-probe-vulnerable-server-aggregates-findings
   (async done
@@ -459,7 +481,8 @@
                       (is (some #(re-find #"Stored XSS" (:title %)) findings))
                       (is (some #(re-find #"Reflected XSS" (:title %)) findings))
                       (is (every? #(= :input (:category %)) findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (js/process.exit (if (or (pos? (:fail m)) (pos? (:error m))) 1 0)))

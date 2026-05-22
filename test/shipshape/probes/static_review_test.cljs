@@ -53,6 +53,15 @@
 (defn- by-title-re [findings re]
   (filter #(re-find re (:title %)) findings))
 
+(defn- fail-on-reject
+  "Returns a handler suitable for `p/catch` that asserts a rejection-free
+   chain and calls `done`. Without this, a rejected promise causes the
+   `clojure.test` async block to hang instead of failing deterministically."
+  [done]
+  (fn [e]
+    (is (nil? e) (str "async chain rejected: " e))
+    (done)))
+
 ;; ---------------------------------------------------------------------------
 ;; Pure helpers
 ;; ---------------------------------------------------------------------------
@@ -208,7 +217,8 @@
                         (is (= :high (:severity f)))
                         (is (re-find #"^CORS:" (:title f)))
                         (is (= :static-review (:category f))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-cors-clean-server
   (async done
@@ -220,7 +230,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-csp-vulnerable
   (async done
@@ -237,7 +248,8 @@
                       (is (pos? (count findings)))
                       (is (every? #(re-find #"^CSP:" (:title %)) findings))
                       (is (every? #(= :static-review (:category %)) findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-csp-missing-emits-medium
   (async done
@@ -249,7 +261,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (some #(re-find #"missing" (:title %)) findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-security-headers-missing
   (async done
@@ -262,7 +275,8 @@
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
                       (is (every? #(re-find #"^Header:" (:title %)) findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-security-headers-strict-quiet
   (async done
@@ -280,7 +294,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-secrets-exposure-detects-planted
   (async done
@@ -305,7 +320,8 @@
                                                     ".map") findings))
                       (is (not-any? #(str/includes? (or (:endpoint %) "")
                                                     "node_modules") findings)))
-                    (done)))))))
+                    (done)))
+          (p/catch (fail-on-reject done))))))
 
 (deftest test-secrets-exposure-missing-dist-info
   (async done
@@ -318,7 +334,8 @@
                       (is (= :info (:severity f)))
                       (is (re-find #"client bundle not built" (:title f)))
                       (is (re-find #"skipping secrets-exposure scan" (:title f))))
-                    (done)))))))
+                    (done)))
+          (p/catch (fail-on-reject done))))))
 
 (deftest test-rate-limiting-no-429-on-login-is-high
   (async done
@@ -340,7 +357,8 @@
                         (is (some? login-f))
                         (is (= :high (:severity login-f)))
                         (is (contains? (:evidence login-f) :status-histogram)))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-rate-limiting-healthy-server-quiet
   (async done
@@ -353,7 +371,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-rate-limiting-uses-junk-credentials
   (async done
@@ -376,7 +395,8 @@
                                            (str/includes? b "shipshapesec-probe")))
                                     @seen-bodies)
                             "login spam must use obvious junk credentials")
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (deftest test-rate-limiting-skip-flag
   (async done
@@ -387,7 +407,8 @@
                   (is (= 1 (count findings)))
                   (is (= :info (:severity (first findings))))
                   (is (re-find #"skipped" (:title (first findings))))
-                  (done))))))
+                  (done)))
+        (p/catch (fail-on-reject done)))))
 
 (deftest test-error-verbosity-leaks-stack
   (async done
@@ -409,7 +430,8 @@
                       (let [stack (first (by-title-re findings #"stack-trace path"))]
                         (is (some? stack))
                         (is (= :medium (:severity stack))))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-error-verbosity-leaks-postgres
   (async done
@@ -425,7 +447,8 @@
                       (is (valid-findings? findings))
                       (is (some #(re-find #"database error text" (:title %))
                                 findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 (deftest test-error-verbosity-clean-server
   (async done
@@ -437,7 +460,8 @@
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
-                      (done))))))))
+                      (done)))
+            (p/catch (fail-on-reject done)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Orchestration
@@ -479,7 +503,8 @@
                         (is (some #(re-find #"^Secret:" (:title %)) findings))
                         (is (some #(re-find #"^Rate-limit:" (:title %)) findings))
                         (is (some #(re-find #"^Verbose-error:" (:title %)) findings))
-                        (done)))))))))
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (js/process.exit (if (or (pos? (:fail m)) (pos? (:error m))) 1 0)))
