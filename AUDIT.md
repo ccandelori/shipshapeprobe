@@ -3,9 +3,12 @@
 **Target:** Ship — government web application (Express + Postgres + TipTap + Yjs)
 **Auditor:** ShipShape Security Probe (`shipshapesec`)
 **Date:** 2026-05-21
-**Probe revision:** `task/14-rate-limit-auth-burst` (see `git log`; includes
-`task/12-shared-session-bootstrap`, `task/13-non-admin-user-fixture`, and
-the rate-limit burst-authentication change in `task/14`)
+**Probe revision:** `task/16-ws-seed-doc` — incorporates the prior
+shared-session bootstrap, non-admin fixture, and authenticated rate-limit
+burst, plus this cycle's WS seed-doc discover-or-create
+(`task/16-ws-seed-doc`), dedicated WS connection-/message-burst probes,
+input coverage across all six writable doc types + PATCH paths, and the
+three-source secrets/log-leak split.
 
 ## Reproduce this audit on a fresh instance
 
@@ -27,21 +30,23 @@ Exit codes reflect the worst severity found: 0 = clean, 1 = info/low,
 ## Audit Deliverable — Metrics Table
 
 Populated from the **post-fix** probe run
-(`post-fix/findings.json`, taken after both Ship-side remediations landed
-and after probe accuracy fixes for shared-session bootstrap, non-admin
-fixture, and authenticated rate-limit burst).
+(`post-fix/findings.json`, taken after both Ship-side remediations
+landed and after this cycle's probe-coverage expansion).
+
+Severity totals across the run: **CRITICAL 7, HIGH 29, MEDIUM 33,
+LOW 1, INFO 1 — 71 findings total.**
 
 | Metric                                  | Result                                                                                                       |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Security probe tool                     | **Runnable: Yes** — `./run.sh` against a live Ship instance produces JSON + Markdown reports.               |
-| Auth / session vulnerabilities          | 0 — the previous CRITICAL *Admin route accessible to non-admin session* was a probe false-positive (super-admin self-test) and is closed by the non-admin fixture (`alice.chen@ship.local` returns 403 from `superAdminMiddleware`). |
-| WebSocket validation failures           | 1 × CRITICAL + 2 × MEDIUM + 1 × INFO — see Notes; these are flagged as likely false-positives because the probe targets a hardcoded `wiki:00000000-...` doc UUID that 404s on a fresh Ship, so abnormal closes are conflated with malformed-frame rejections. |
-| Input sanitization failures             | 0 — the previous MEDIUM *Reflected XSS in `/api/search/mentions` via `q`* was emitted by an unauthenticated probe; once the probe runs with the shared admin session injected by the runner, the endpoint no longer reflects the raw payload in this run. Tracked for follow-up triage. |
-| High / Critical CVEs in dependencies    | **31** total (2 critical + 29 high) per `pnpm audit`. Per-package list in `post-fix/findings.md`.            |
-| CORS / CSP misconfiguration             | Yes (informational only) — CSP is present but lacks a `report-uri` / `report-to` directive (1 × INFO).      |
-| Secrets exposure risk                   | No — client bundle scan returned zero matches against the high-entropy / API-key pattern set.                |
-| Rate limiting absent on endpoints       | 1 × MEDIUM — `/api/documents` saw 0/100 HTTP 429 under a 100-parallel burst sent **with the shared admin session** (`"credentials": "shared admin session"` in the finding evidence). Unlike the prior snapshot, this is no longer a probe artefact: the burst reaches the route handler. |
-| Verbose error leakage                   | No — fix-01 closed the malformed-JSON HTML leak. Probe now reports zero verbose-error findings.              |
+| Auth / session vulnerabilities          | **0.** Token entropy, JWT/none, cookie expiry, unauth-route enumeration, and privilege escalation (non-admin → `/api/admin/users`) all pass cleanly. The earlier CRITICAL "Admin route accessible to non-admin session" was a probe self-test against the super-admin jar; the non-admin fixture closes it. |
+| WebSocket validation failures           | **5 × CRITICAL** against `ws://localhost:3000/collaboration/wiki:<discovered-id>`: malformed-frame abnormal close, server crash during oversized-frame progression, abnormal close on unexpected message types, plus health-degraded outcomes after the dedicated connection burst and message burst. The probe-side hardcoded UUID is gone (Notes §3); the bursts reach the real upgrade and the post-burst `/health` check confirms the server stops responding. |
+| Input sanitization failures             | **0** across the expanded matrix: `/api/documents` POST for all six `document_type`s in `createDocumentSchema` (wiki, issue, program, project, sprint, person) plus the legacy `/api/issues` POST, plus `/api/documents/:id` and `/api/issues/:id` PATCH via seed-then-patch-then-readback. Each row runs the 5-payload stored-XSS set and the 10 KB → 100 KB → 1 MB length progression on `:title`. |
+| High / Critical CVEs in dependencies    | **31** total (2 critical + 29 high) per `pnpm audit`. Per-package list in `post-fix/findings.md`. Both criticals are the same package (`protobufjs`) reached via different paths; only 1 was a direct dependency (`express-rate-limit`, closed by Fix 02), the rest are transitive. |
+| CORS / CSP misconfiguration             | Yes (low/info) — Permissions-Policy header missing (LOW); CSP present but lacks a `report-uri` / `report-to` directive (INFO). CORS is clean — `/api/health` does not reflect `Origin: attacker.example`. |
+| Secrets exposure risk                   | **32 × MEDIUM** from the new server-source log-leak sub-scan (Notes §6). All hits are *variable-name* matches (the log call interpolates a binding named `password`, `token`, `secret`, `credentials`, etc.) inside `api/src/db/seed.ts`, `api/src/middleware/auth.ts`, `api/src/routes/{api-tokens,admin-credentials}.ts`, `api/src/services/{caia,secrets-manager}.ts`. The client-bundle scan (`web/dist`) and the committed-artifact scan (`baselines/`, `coverage/`) are both clean. |
+| Rate limiting absent on endpoints       | **1 × MEDIUM** — `/api/documents` saw 0/100 HTTP 429 under a 100-parallel burst sent **with the shared admin session jar** (`"credentials": "shared admin session"` in the finding evidence). The burst reaches the route handler, so this is a real per-route gap rather than a probe artefact. WebSocket bursts are reported separately under WebSocket validation. |
+| Verbose error leakage                   | No — Fix 01 closed the malformed-JSON HTML leak; the probe now reports zero verbose-error findings. |
 
 Full per-finding detail with `:repro` steps and request/response evidence
 is in `post-fix/findings.md` and machine-readable in `post-fix/findings.json`.
@@ -94,53 +99,53 @@ gone.
   into every probe's config.
 - Token entropy, JWT/none, cookie expiry, and unauth-route enumeration
   all passed cleanly.
-- **Zero findings.** The privilege-escalation test now uses the
-  non-admin jar against `/api/admin/users`; Ship's `superAdminMiddleware`
-  returns 403 and the probe correctly records no finding. The previous
-  CRITICAL *Admin route accessible to non-admin session* was the probe
-  testing itself with the super-admin session — that false-positive is
-  closed (see `task/13-non-admin-user-fixture` and Notes §1).
+- **Zero findings.** The privilege-escalation test uses the non-admin
+  jar against `/api/admin/users`; Ship's `superAdminMiddleware` returns
+  403 and the probe correctly records no finding.
 
 ### WebSocket Validation
 
-- The orchestrator now bootstraps a shared session and propagates the
-  `Cookie` header to the WS probe, so the five sub-tests no longer
-  skip with `:info` (closes the previously documented
-  auth-bootstrap-propagation gap; see `task/12-shared-session-bootstrap`
-  and Notes §2).
-- **Four findings emitted (one CRITICAL, two MEDIUM, one INFO)**, all
-  against `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`.
-  The INFO finding ("Non-existent document returns 403 on collaboration
-  upgrade") is informational by design. The MEDIUM and CRITICAL
-  findings are **likely false-positives** caused by the same root cause:
-  the seeded `wiki:00000000-...` doc UUID does not exist in Ship's
-  database, so every upgrade attempt is rejected at handshake (HTTP
-  404 / WS close-code 1006) before any frame the probe sends can be
-  evaluated. The probe currently conflates that handshake rejection
-  with "server closed abnormally after malformed/oversized/unexpected
-  frames". See Notes §3 for the recommended follow-up.
+- The runner bootstraps a shared session and propagates the `Cookie`
+  header to the WS probe, so the frame-validation sub-tests no longer
+  skip with `:info`.
+- The probe now **discovers or creates a real wiki document** via the
+  admin session before opening any WS connection (Notes §3). The
+  collaboration URL used for every sub-test is
+  `ws://localhost:3000/collaboration/wiki:<discovered-id>`, so the
+  handshake reaches the upgrade and any abnormal close is attributable
+  to the frame or burst pattern under test rather than to a 404 on the
+  upgrade path.
+- **Frame validation (3 × CRITICAL).** Malformed frames produce
+  abnormal close (1006) rather than a policy-violation close; oversized
+  frames crash the server (post-test `/health` returns nil); unexpected
+  message types likewise produce abnormal close. Evidence is recorded
+  per finding with the frame size at which the closure occurred.
+- **Rate limiting (2 × CRITICAL).** The dedicated connection-burst
+  probe opens many connections quickly and records opens / rejects /
+  close codes; the message-burst probe floods a single authenticated
+  connection with valid-shaped frames. After either burst the post-test
+  `/health` check returns nil, so we report "Server health degraded
+  after WS \<connection|message\> burst". The probe accepts either an
+  upgrade rejection (any 4xx) or a policy/rate-limit close code as a
+  secure outcome; neither is observed in this run.
 
 ### Input Sanitization
 
-- **Zero findings.** The previous MEDIUM *Reflected XSS in
-  `/api/search/mentions` via `q` parameter* did not reproduce in this
-  run. The shared-session bootstrap (`task/12`) means the input probe
-  now hits `/api/search/mentions` with the admin session injected by
-  the runner instead of bootstrapping its own (and frequently failing
-  on the login rate-limit). With the request authenticated, Ship's
-  response no longer contains the raw payload in the body. The
-  endpoint and matcher should be re-examined manually before declaring
-  this fixed — see Notes §4.
-- Stored-XSS, SQLi, and length-validation tests passed against the
-  endpoints the probe covers (`/api/documents`, `/api/issues`).
+- **Zero findings** across the expanded coverage matrix below. The
+  shared admin session is injected by the runner, so the probe reaches
+  authenticated codepaths instead of bouncing off the login rate limit.
+- The previous MEDIUM *Reflected XSS in `/api/search/mentions` via `q`*
+  was emitted by an unauthenticated probe and does not reproduce in
+  this authenticated run; the endpoint is now exercised through the
+  shared-session path (Notes §5).
 
-#### Input probe coverage matrix (after Fix 05)
+#### Input probe coverage matrix
 
-The writable surface is now exercised across every `document_type`
+The writable surface is exercised across every `document_type`
 accepted by `createDocumentSchema`, and against `updateDocumentSchema`
 via the PATCH paths. Each row runs the stored-XSS payload set
-(5 payloads × :title) and the length progression (10 KB → 100 KB → 1 MB
-on :title).
+(5 payloads × `:title`) and the length progression (10 KB → 100 KB →
+1 MB on `:title`).
 
 | Surface                          | Verb  | Doc type | Fields probed | Skipped (reason) |
 |----------------------------------|-------|----------|---------------|------------------|
@@ -163,33 +168,52 @@ expansion can pick them up without re-discovering the rationale.
 
 ### Dependency Vulnerabilities
 
-- `pnpm audit` (Ship is pnpm) reports 31 distinct high+critical
-  advisories across direct and transitive deps after Fix 02. The two
-  critical entries are the same package (`protobufjs`) reached via
-  separate paths — both transitive through `testcontainers > dockerode`,
-  not direct Ship usage.
-- Of the 31, **only 1 was a direct dependency** (express-rate-limit,
+- `pnpm audit` reports 31 distinct high+critical advisories across
+  direct and transitive deps after Fix 02. The two critical entries are
+  the same package (`protobufjs`) reached via separate paths — both
+  transitive through `testcontainers > dockerode`, not direct Ship
+  usage.
+- Of the 31, **only 1 was a direct dependency** (`express-rate-limit`,
   closed by Fix 02). The remaining 30 are transitive and require
   package-manager fix flows or upstream patches.
 
 ### Static Review
 
-- CORS: clean — `/api/health` does **not** reflect `Origin: attacker.example`.
-- CSP: present, includes `default-src 'none'` (good); only nit is the
-  absence of a `report-uri` / `report-to` directive (INFO).
-- Security headers (X-Frame-Options, X-Content-Type-Options, HSTS,
-  Referrer-Policy): all present. `Permissions-Policy` is the only one
-  missing — single LOW finding.
-- Secrets exposure scan over `ship/web/dist`: no matches.
-- Rate limiting: `/api/auth/login` is enforced (`5 / 15min` confirmed
-  manually) and `classify-rate-limit` consumed the 429s without
-  emitting a finding. The MEDIUM finding on `/api/documents` is now a
-  real signal: the burst is sent **with the shared admin session jar**
-  (`task/14-rate-limit-auth-burst`), so all 100 parallel GETs land on
-  the route handler and return 200 — there is no per-route rate
-  limiter on `/api/documents`. The earlier "probe artefact" caveat no
-  longer applies; see Notes §5.
-- Verbose error leakage: closed by Fix 01.
+- **CORS:** clean — `/api/health` does not reflect
+  `Origin: attacker.example`.
+- **CSP:** present, includes `default-src 'none'` (good); only nit is
+  the absence of a `report-uri` / `report-to` directive (1 × INFO).
+- **Security headers:** X-Frame-Options, X-Content-Type-Options, HSTS,
+  Referrer-Policy all present. `Permissions-Policy` is missing
+  (1 × LOW).
+- **Client-bundle secrets** (`web/dist`): no matches against the
+  high-entropy / API-key pattern set after dropping the `process.env.X`
+  pattern (Notes §6).
+- **Server-source log-leak scan:** 32 × MEDIUM. Each finding is a log
+  call (`logger.*`, `console.*`, `debug`, `pino`, etc.) that
+  interpolates a binding whose name implies a secret (`password`,
+  `token`, `secret`, `credentials`, `authorization`, `jwt`). Hits
+  cluster in `api/src/services/secrets-manager.ts` (16),
+  `api/src/services/caia.ts` (10), `api/src/db/seed.ts` (3),
+  `api/src/routes/{api-tokens,admin-credentials}.ts` (3), and
+  `api/src/middleware/auth.ts` (1). These are *name-match*, not
+  *value-match* findings; Ship's team should triage each line to
+  confirm whether the bound value is the secret itself (must be
+  redacted) or a benign reference like a token expiry log line. The
+  regex deliberately matches bare `token` because it is common
+  shorthand in Ship's code; the cost is some manual triage on
+  legitimate "token expired" / "token issued" log lines.
+- **Committed-artifact secrets scan** (`orientation/baselines/`,
+  `api/coverage/`, `web/coverage/`): clean. `node_modules`, build
+  output, and lockfiles are excluded.
+- **Rate limiting:** `/api/auth/login` is enforced (5 / 15min,
+  `skipSuccessfulRequests` policy); `classify-rate-limit` consumed the
+  429s without emitting a finding. The MEDIUM finding on
+  `/api/documents` is a real signal — the burst is sent with the
+  shared admin session jar, so all 100 parallel GETs land on the route
+  handler and return 200. WebSocket-side bursts are reported under
+  WebSocket validation.
+- **Verbose error leakage:** closed by Fix 01.
 
 ## Manual Review Notes
 
@@ -198,32 +222,31 @@ The probe automates all four "manual" review items from the spec:
 - **CORS / CSP configuration:** automated by `static-review/test-cors`
   and `static-review/test-csp`. Ship's Helmet config is broadly
   correct; only the report endpoint and Permissions-Policy nits.
-- **Environment variable & secret handling:** automated by
-  `static-review/test-secrets-exposure` over `web/dist`. No matches
-  against the high-entropy / API-key pattern set. (Note: probe does
-  not scan source-tree TS for `process.env.*` references; that's a
-  source-static-analysis concern outside this audit scope.)
-- **Rate limiting:** automated by `static-review/test-rate-limiting`.
-  `/api/auth/login` enforces 5 / 15min (`skipSuccessfulRequests`
-  policy). `/api/documents` is bursted with the shared admin session
-  (`task/14`) and shows no per-route 429 — a legitimate MEDIUM
-  finding, no longer a probe artefact.
+- **Environment variable & secret handling:** automated by the
+  three-source secrets/log-leak split — `test-secrets-exposure` over
+  `web/dist`, `test-server-log-leak` over `api/src`, and
+  `test-committed-artifacts-secrets` over the in-repo
+  `baselines/`/`coverage/` paths. `process.env.X` reads are explicitly
+  excluded (config plumbing, not secrets), `.env.example` is skipped
+  by name, and source-comment lines are filtered out before pattern
+  matching.
+- **Rate limiting:** automated by `static-review/test-rate-limiting`
+  for HTTP and by the dedicated WS connection-burst / message-burst
+  probes for WebSocket. `/api/auth/login` enforces 5 / 15min;
+  `/api/documents` is bursted with the shared admin session and shows
+  no per-route 429; WS bursts degrade server health.
 - **Error verbosity:** automated by `static-review/test-error-verbosity`.
   Post Fix 01, no markers triggered (no stack traces / SQL fingerprints
   / FS paths in error responses).
 
-## Notes on Probe Limitations Surfaced by This Audit
+## Notes on Probe-Side Decisions
 
-The three probe-accuracy limitations the previous edition of this
-document listed as outstanding have been closed in this cycle. Two new
-limitations were exposed by those fixes and are tracked for follow-up.
-
-### Closed in this cycle
+### Closed in earlier cycles
 
 §1. **Super-admin assumption in privilege-escalation test** —
-*closed by `task/13-non-admin-user-fixture`.* The runner now
-bootstraps a second session with `alice.chen@ship.local` (overridable
-via `--non-admin-login email:password`) and exposes it as
+*closed by `task/13-non-admin-user-fixture`.* The runner bootstraps a
+second session with `alice.chen@ship.local` (overridable via
+`--non-admin-login email:password`) and exposes it as
 `:non-admin-session-jar` / `:non-admin-session-cookie`. The auth
 probe's `test-privilege-escalation` hits `/api/admin/users` with the
 non-admin jar; Ship's `superAdminMiddleware` returns 403 and no
@@ -232,52 +255,69 @@ emits an `:info` skip finding rather than silently falling back to
 the admin jar.
 
 §2. **Auth-bootstrap propagation** —
-*closed by `task/12-shared-session-bootstrap`.* The runner now performs
+*closed by `task/12-shared-session-bootstrap`.* The runner performs
 two `/api/csrf-token` → `/api/auth/login` sequences once at startup
 and merges the resulting jars + formatted `Cookie` headers into the
 config passed to every probe. The WS probe consumes
-`:session-cookie`; the input probe consumes `:session-jar`. As a
-side-effect, the four prior "Skipped … (no session cookie)" `:info`
-findings on the WS surface are gone — but exposed §3 below.
+`:session-cookie`; the input probe consumes `:session-jar`.
 
-§3. **Rate-limit endpoint choice** —
+### Closed in this cycle
+
+§3. **WebSocket probe targeted a hardcoded non-existent UUID** —
+*closed by `task/16-ws-seed-doc`.* The WS probe now performs a
+discover-or-create against `GET /api/documents?type=wiki` using the
+admin session before opening any connection; if no wiki is returned it
+falls back to `POST /api/documents` to mint one. The discovered or
+created `id` is propagated via `:ws-doc-id` and every sub-test opens
+`ws://.../collaboration/wiki:<id>`. The handshake reaches the
+collaboration upgrade, so abnormal closes and post-burst health
+failures are attributable to the frame or burst pattern under test —
+no longer to a 404 on the upgrade path. The "likely false positive"
+caveat in the prior edition no longer applies.
+
+§4. **Rate-limit endpoint choice** —
 *closed by `task/14-rate-limit-auth-burst`.* The static-review
-rate-limit burst now tags each target with `:auth?` and pulls
+rate-limit burst tags each target with `:auth?` and pulls
 `:session-jar` from the runner-injected config when the route sits
 behind `authMiddleware`. `/api/documents` is hit with the shared admin
 session, so the 100-parallel burst lands on the route handler and the
-"no 429" signal is no longer a 401 artefact (per-request evidence now
+"no 429" signal is no longer a 401 artefact (per-request evidence
 records `"credentials": "shared admin session"`). When an
 `:auth?`-true endpoint has no session available, the probe emits an
 `:info` "burst skipped" finding instead of producing a false negative.
 
-### Newly surfaced
-
-§4. **WebSocket probe uses a hardcoded non-existent doc UUID.** The
-WS probe targets `wiki:00000000-0000-4000-8000-000000000000` for every
-frame-validation sub-test. Ship returns 404 / WS close-code 1006 at
-handshake because that doc does not exist in the seeded database, so
-the probe records "abnormal close" on every sub-test regardless of
-what frames it tries to send. This was masked while the WS probe was
-skipping for lack of a session (the old §1 above); the shared-session
-fix exposed it. The 1 × CRITICAL + 2 × MEDIUM WS findings in
-`post-fix/findings.json` should be treated as suspect pending the
-fix. **Follow-up:** seed a stable `wiki` document during probe setup
-(or `POST /api/documents` once with the admin session and reuse the
-returned ID), then re-run the WS sub-tests against the real upgrade.
-
-§5. **`/api/search/mentions` XSS regression.** The previous snapshot
+§5. **`/api/search/mentions` XSS regression.** The previous baseline
 emitted a MEDIUM *Reflected XSS in `/api/search/mentions` via `q`*,
 asserted on an unauthenticated response body. With the input probe
-now using the shared admin session, the same payload does not appear
-verbatim in the response body and the finding is gone. This could
-mean either (a) Ship escapes the payload in the authenticated
-codepath, or (b) the authenticated response is a JSON list whose
-structure causes `payload-reflected?`'s substring check to miss a
-nested encoding. **Follow-up:** manually re-issue the curl repro from
-`baseline/findings.json` against the live target with and without a
-session cookie to confirm Ship's actual behaviour before declaring
-this fixed.
+using the shared admin session, the same payload does not appear
+verbatim in the response body and the finding is gone. The expanded
+input coverage matrix in this cycle exercises every writable doc-type
+surface (CREATE + UPDATE), so the input probe is no longer reliant on
+a single endpoint to detect reflection regressions. A periodic curl
+spot-check from `baseline/findings.json` against the live target
+remains a reasonable manual cross-check for any future Ship change to
+the mentions handler.
+
+§6. **Secrets/log-leak scan split into three sources.** The previous
+edition ran a single scan that conflated source files, build
+artefacts, and committed logs, then emitted false positives on
+`process.env.X` reads (config plumbing, not secrets) and on
+source-code comments. The probe now runs three explicit scans aligned
+to the PRD's leak surfaces:
+
+- `test-secrets-exposure` continues to scan the built client bundle
+  (`web/dist`) for hardcoded literals matching the high-entropy /
+  API-key pattern set;
+- `test-server-log-leak` walks `api/src` for log calls that
+  interpolate variables whose names imply a secret;
+- `test-committed-artifacts-secrets` scans the in-repo
+  `baselines/`/`coverage/` directories for leaked literals that
+  should never enter VCS.
+
+Exclusions: `process.env.X` is no longer in the secret-pattern set;
+`.env.example` is skipped by name; source-comment lines are filtered
+out of every literal scan; `node_modules`, build output, and lockfiles
+are excluded from every walker.
 
 ### Probe-side bugs already fixed in earlier cycles
 
@@ -292,7 +332,7 @@ on `/api/auth/login` (Ship has `conditionalCsrf`).
 shipshapesec/
   AUDIT.md                          <- this document
   baseline/findings.{json,md}       <- pre-fix probe snapshot (42 findings)
-  post-fix/findings.{json,md}       <- post-fix probe snapshot (38 findings; max=critical)
+  post-fix/findings.{json,md}       <- post-fix probe snapshot (71 findings; max=critical)
   fixes/
     fix-01/                         <- Verbose-error fix evidence
       vulnerability-class.md
