@@ -440,8 +440,8 @@ npm test
 
 Wraps `scripts/test-all.sh`, which walks `test/shipshape/**/*_test.cljs`
 and invokes each in its own `nbb` process (every test file calls
-`(js/process.exit ...)` to surface its own status). First failing suite
-short-circuits the run with a non-zero exit.
+`(js/process.exit ...)` to surface its own status). All suites run to
+completion; the script exits non-zero if any suite failed.
 
 Individual suite:
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs every shipshapesec test suite in sequence. Exits non-zero on the first
-# failing suite. Each test file ends with (js/process.exit ...) and runs in
+# Runs every shipshapesec test suite in sequence. Exits non-zero if any
+# suite fails. Each test file ends with (js/process.exit ...) and runs in
 # its own nbb process, so they cannot share state.
 
 set -euo pipefail
