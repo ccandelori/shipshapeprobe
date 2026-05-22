@@ -82,9 +82,13 @@
            (.on s "error" (fn [_] nil))))
     wss))
 
+(def ^:private stub-doc-id "11111111-1111-4111-8111-111111111111")
+
 (defn- run-with-server
   "Boots an http server, attaches (attach-fn server) to it, runs (f config),
-   then tears down. Resolves to the result of (f config)."
+   then tears down. Resolves to the result of (f config). Injects a stub
+   `:ws-doc-id` so frame-validation sub-tests don't skip — tests that need
+   to exercise the no-seed-doc skip path strip the key explicitly."
   [attach-fn f]
   (let [healthy? (atom true)
         server (make-http-server healthy?)]
@@ -92,7 +96,9 @@
     (p/let [port (listen server)
             cfg {:target (str "http://127.0.0.1:" port)
                  :ws (str "ws://127.0.0.1:" port)
-                 :session-cookie good-cookie}]
+                 :session-cookie good-cookie
+                 :ws-doc-id stub-doc-id
+                 :ws-doc-type "wiki"}]
       (-> (f cfg)
           (p/finally (fn [_ _] (close-server server)))))))
 
@@ -195,6 +201,119 @@
                      (is (= :info (:severity finding)))))
                  (done)))
         (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
+(deftest no-seed-doc-skips-emit-info
+  (async done
+    (-> (run-with-server
+         (fn [server _h] (attach-good-wss server))
+         (fn [cfg]
+           ;; Strip :ws-doc-id to simulate a bootstrap failure -> sub-test
+           ;; should skip with a dedicated :info finding (not silently pass
+           ;; against a fake UUID).
+           (probe/test-malformed-frames (dissoc cfg :ws-doc-id))))
+        (.then (fn [finding]
+                 (testing "no :ws-doc-id produces :info skip finding"
+                   (is (some? finding))
+                   (when finding
+                     (is (f/valid? finding))
+                     (is (= :info (:severity finding)))
+                     (is (re-find #"no seeded wiki doc" (:title finding)))))
+                 (done)))
+        (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
+(defn- make-documents-api-server
+  "Builds a single http server with combined /health + /api/documents stub
+   routing so test responses never collide with another listener.
+   `mode` controls the GET shape: :empty -> [], :populated -> one wiki row."
+  [mode]
+  (.createServer
+   http
+   (fn [req res]
+     (let [url (str (.-url req))
+           method (str (.-method req))
+           cookie (or (-> req .-headers .-cookie) "")]
+       (cond
+         (= url "/health")
+         (do (.writeHead res 200 #js {"Content-Type" "text/plain"})
+             (.end res "OK"))
+
+         (and (= method "GET") (.startsWith url "/api/documents"))
+         (if (.includes cookie "session_id=")
+           (do (.writeHead res 200 #js {"Content-Type" "application/json"})
+               (.end res
+                     (case mode
+                       :empty "[]"
+                       :populated
+                       (str "[{\"id\":\"" stub-doc-id
+                            "\",\"document_type\":\"wiki\"}]")
+                       "[]")))
+           (do (.writeHead res 401) (.end res "no auth")))
+
+         (and (= method "POST") (= url "/api/documents"))
+         (if (.includes cookie "session_id=")
+           (do (.writeHead res 201 #js {"Content-Type" "application/json"})
+               (.end res (str "{\"id\":\"" stub-doc-id "\"}")))
+           (do (.writeHead res 401) (.end res "no auth")))
+
+         :else
+         (do (.writeHead res 404) (.end res "not found")))))))
+
+(defn- attach-permissive-wss
+  "Attaches a permissive ws upgrade handler so preflight-connect resolves
+   with :opened true regardless of cookie/path. Used by bootstrap tests
+   that exercise the discover/create flow rather than the upgrade itself."
+  [server]
+  (let [wss (ws/WebSocketServer. #js {:noServer true})]
+    (.on server "upgrade"
+         (fn [req socket head]
+           (.handleUpgrade wss req socket head
+                           (fn [s] (.emit wss "connection" s req)))))
+    wss))
+
+(defn- make-bootstrap-cfg [port]
+  {:target (str "http://127.0.0.1:" port)
+   :ws (str "ws://127.0.0.1:" port)
+   :session-jar (atom {(str "127.0.0.1:" port)
+                       {"session_id" {:value "valid-test-session"
+                                      :attrs {}}}})
+   :session-cookie good-cookie
+   :csrf-token "stub-csrf"})
+
+(deftest bootstrap-doc-reuses-existing-wiki
+  (async done
+    (let [server (make-documents-api-server :populated)]
+      (attach-permissive-wss server)
+      (-> (p/let [port (listen server)
+                  cfg (make-bootstrap-cfg port)
+                  result (probe/bootstrap-doc! cfg)]
+            (testing "discover path returns the existing doc id"
+              (is (:ok? result))
+              (is (= stub-doc-id (:doc-id result)))
+              (is (= "wiki" (:doc-type result)))
+              (is (= :existing (:source result)))
+              (is (:preflight result))))
+          (p/finally (fn [_ _] (close-server server)))
+          (.then (fn [_] (done)))
+          (.catch (fn [e]
+                    (is (nil? e) (str "promise rejected: " e))
+                    (done)))))))
+
+(deftest bootstrap-doc-creates-when-list-empty
+  (async done
+    (let [server (make-documents-api-server :empty)]
+      (attach-permissive-wss server)
+      (-> (p/let [port (listen server)
+                  cfg (make-bootstrap-cfg port)
+                  result (probe/bootstrap-doc! cfg)]
+            (testing "create path returns the newly created doc id"
+              (is (:ok? result))
+              (is (= stub-doc-id (:doc-id result)))
+              (is (= :created (:source result)))))
+          (p/finally (fn [_ _] (close-server server)))
+          (.then (fn [_] (done)))
+          (.catch (fn [e]
+                    (is (nil? e) (str "promise rejected: " e))
+                    (done)))))))
 
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (js/process.exit (if (t/successful? m) 0 1)))

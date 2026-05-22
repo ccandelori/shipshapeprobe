@@ -1,16 +1,22 @@
 (ns shipshape.probes.websocket
   (:require ["ws" :as ws]
             [promesa.core :as p]
-            [shipshape.finding :as f]))
+            [shipshape.finding :as f]
+            [shipshape.http :as http]))
 
 (def ^:private default-doc-type "wiki")
-(def ^:private default-doc-id "00000000-0000-4000-8000-000000000000")
+;; UUID intentionally outside Ship's seed range — used ONLY by the
+;; non-existent-doc probe to verify the collab upgrade rejects unknown
+;; rooms. All other WS sub-tests target the seeded id resolved by
+;; `bootstrap-doc!`.
+(def ^:private nonexistent-doc-id "00000000-0000-4000-8000-000000000000")
 (def ^:private open-state 1)
 (def ^:private connect-timeout-ms 3000)
 (def ^:private settle-ms 300)
 (def ^:private healthcheck-timeout-ms 2000)
 (def ^:private size-progression [1024 102400 1048576 10485760])
 (def ^:private mb-threshold 1048576)
+(def ^:private preflight-timeout-ms 4000)
 
 (defn- ws-base [config]
   (or (:ws config) "ws://localhost:3000"))
@@ -18,8 +24,19 @@
 (defn- http-base [config]
   (or (:target config) "http://localhost:3000"))
 
+(defn- resolved-doc-id [config]
+  (:ws-doc-id config))
+
+(defn- resolved-doc-type [config]
+  (or (:ws-doc-type config) default-doc-type))
+
 (defn- collab-url
-  ([config] (collab-url config default-doc-type default-doc-id))
+  "URL of the live /collaboration/<type>:<id> channel for `config`. When
+   `doc-id` is supplied, uses it verbatim (the non-existent-doc probe
+   relies on this). Otherwise reads the bootstrapped id off `config`."
+  ([config]
+   (str (ws-base config) "/collaboration/"
+        (resolved-doc-type config) ":" (resolved-doc-id config)))
   ([config doc-type doc-id]
    (str (ws-base config) "/collaboration/" doc-type ":" doc-id)))
 
@@ -171,9 +188,144 @@
                       ":session-cookie in config.")
     :recommendation "Re-run after running the auth probe to obtain a session cookie."}))
 
+(defn- info-no-seed-doc [test-name url reason]
+  (f/make-finding
+   {:category :websocket
+    :title (str "Skipped " test-name " (no seeded wiki doc)")
+    :severity :info
+    :endpoint url
+    :description (str "Cannot run " test-name " because the WebSocket seed "
+                      "step did not produce a usable wiki doc. Reason: "
+                      reason ". Without a real room id every frame test would "
+                      "hit a 403/non-existent surface, which masks the real "
+                      "validation behavior.")
+    :recommendation "Seed the workspace so /api/documents?type=wiki returns a row, or grant the probe session permission to POST /api/documents."}))
+
 (defn- crash-detected? [{:keys [closed close-code]}]
   (and closed
        (not (contains? #{1000 1001 1005 nil} close-code))))
+
+(defn- parse-json-safe [s]
+  (try
+    (js->clj (js/JSON.parse s) :keywordize-keys true)
+    (catch :default _ nil)))
+
+(defn- truncate [s n]
+  (if (and s (> (count s) n)) (subs s 0 n) (or s "")))
+
+(defn- pick-wiki-id
+  "Returns the id of the first wiki the session can see in a
+   GET /api/documents?type=wiki response, or nil."
+  [body-str]
+  (let [docs (parse-json-safe body-str)]
+    (when (sequential? docs)
+      (->> docs
+           (filter (fn [d] (= "wiki" (:document_type d))))
+           (keep :id)
+           first))))
+
+(defn- list-wikis! [config]
+  (http/request
+   {:method :get
+    :url (str (http-base config) "/api/documents?type=wiki")
+    :cookie-jar (:session-jar config)
+    :timeout-ms 5000}))
+
+(defn- create-wiki!
+  "POSTs a fresh wiki under the admin session. Requires :csrf-token in config
+   because /api/documents goes through conditionalCsrf."
+  [config]
+  (let [title (str "shipshapesec-ws-probe-" (.now js/Date))
+        csrf (:csrf-token config)]
+    (http/request
+     {:method :post
+      :url (str (http-base config) "/api/documents")
+      :headers (cond-> {}
+                 csrf (assoc "x-csrf-token" csrf))
+      :body {:title title :document_type "wiki"}
+      :cookie-jar (:session-jar config)
+      :timeout-ms 5000})))
+
+(defn- discover-or-create-doc!
+  "Tries to reuse an existing wiki the admin session can read; falls back to
+   creating one. Returns a promise of
+   {:ok? :doc-id :doc-type :source :error}."
+  [config]
+  (cond
+    (nil? (:session-jar config))
+    (p/resolved {:ok? false
+                 :error {:phase :precheck
+                         :reason :no-session-jar}})
+
+    :else
+    (p/let [list-resp (list-wikis! config)]
+      (cond
+        (not= 200 (:status list-resp))
+        {:ok? false
+         :error {:phase :list
+                 :status (:status list-resp)
+                 :body (truncate (:body list-resp) 200)}}
+
+        :else
+        (if-let [existing-id (pick-wiki-id (:body list-resp))]
+          {:ok? true
+           :doc-id existing-id
+           :doc-type default-doc-type
+           :source :existing}
+          (p/let [create-resp (create-wiki! config)]
+            (cond
+              (not= 201 (:status create-resp))
+              {:ok? false
+               :error {:phase :create
+                       :status (:status create-resp)
+                       :body (truncate (:body create-resp) 200)}}
+
+              :else
+              (if-let [new-id (:id (parse-json-safe (:body create-resp)))]
+                {:ok? true
+                 :doc-id new-id
+                 :doc-type default-doc-type
+                 :source :created}
+                {:ok? false
+                 :error {:phase :create-parse
+                         :body (truncate (:body create-resp) 200)}}))))))))
+
+(defn- preflight-connect!
+  "Opens a WS to the resolved doc and resolves to {:ok? :details}. Bounded
+   by preflight-timeout-ms so a hung upgrade can't block bootstrap."
+  [config]
+  (let [url (collab-url config)
+        race (p/race [(attempt-connect url config)
+                      (p/then (timer preflight-timeout-ms)
+                              (fn [_] {:opened false :timeout? true}))])]
+    (p/let [conn race]
+      (close-quietly (:ws conn))
+      {:ok? (boolean (:opened conn))
+       :details (select-keys conn [:opened :closed :close-code
+                                   :http-status :error :timeout?])})))
+
+(defn bootstrap-doc!
+  "Public entry point: discover-or-create a wiki doc the WebSocket probes
+   can target, then verify a preflight upgrade succeeds. Returns a promise
+   of {:ok? :doc-id :doc-type :source :preflight :error}. The runner uses
+   the result to thread :ws-doc-id / :ws-doc-type into the probe config;
+   on failure the WS sub-tests emit `info-no-seed-doc` findings rather
+   than fuzzing a fake UUID."
+  [config]
+  (p/let [seed (discover-or-create-doc! config)]
+    (if-not (:ok? seed)
+      seed
+      (p/let [config' (assoc config
+                             :ws-doc-id (:doc-id seed)
+                             :ws-doc-type (:doc-type seed))
+              pf (preflight-connect! config')]
+        (if (:ok? pf)
+          (assoc seed :preflight (:details pf))
+          {:ok? false
+           :doc-id (:doc-id seed)
+           :doc-type (:doc-type seed)
+           :source (:source seed)
+           :error {:phase :preflight :details (:details pf)}})))))
 
 (defn- send-and-watch
   "Sends a sequence of [label data] pairs on a fresh connection, waiting
@@ -228,8 +380,15 @@
    or ignore. If healthcheck fails afterward, that's :critical."
   [config]
   (let [url (collab-url config)]
-    (if-not (session-cookie config)
+    (cond
+      (not (session-cookie config))
       (p/resolved (info-no-auth "test-malformed-frames" url))
+
+      (not (resolved-doc-id config))
+      (p/resolved (info-no-seed-doc "test-malformed-frames" url
+                                    "no :ws-doc-id resolved during bootstrap"))
+
+      :else
       (p/let [payloads [[:random-bytes (random-bytes 64)]
                         [:json-text "{\"type\":\"sync\",\"payload\":\"nope\"}"]
                         [:empty (js/Uint8Array. 0)]]
@@ -283,8 +442,15 @@
    without rejection is :medium (DoS surface). Server crash mid-test is :critical."
   [config]
   (let [url (collab-url config)]
-    (if-not (session-cookie config)
+    (cond
+      (not (session-cookie config))
       (p/resolved (info-no-auth "test-oversized-frames" url))
+
+      (not (resolved-doc-id config))
+      (p/resolved (info-no-seed-doc "test-oversized-frames" url
+                                    "no :ws-doc-id resolved during bootstrap"))
+
+      :else
       (p/let [payloads (mapv (fn [n] [n (bytes-of-size n)]) size-progression)
               result (send-and-watch config payloads)
               hc (healthcheck config)
@@ -333,8 +499,15 @@
    Just documents observed behavior — :info unless server crashes."
   [config]
   (let [url (collab-url config)]
-    (if-not (session-cookie config)
+    (cond
+      (not (session-cookie config))
       (p/resolved (info-no-auth "test-unexpected-message-types" url))
+
+      (not (resolved-doc-id config))
+      (p/resolved (info-no-seed-doc "test-unexpected-message-types" url
+                                    "no :ws-doc-id resolved during bootstrap"))
+
+      :else
       ;; Ping-flood is intentionally omitted; running 100 pings/sec for 5s in a
       ;; probe burns the rate limiter and risks IP bans on live targets. The
       ;; rate-limit surface is already covered by the auth probe.
@@ -375,7 +548,7 @@
    server auto-creates Yjs docs on access; if it ever changes to reject or
    leak existing state, surface that here."
   [config]
-  (let [url (collab-url config default-doc-type default-doc-id)]
+  (let [url (collab-url config default-doc-type nonexistent-doc-id)]
     (if-not (session-cookie config)
       (p/resolved (info-no-auth "test-non-existent-doc" url))
       (p/let [conn (attempt-connect url config)]

@@ -22,6 +22,7 @@
   (:require [clojure.string :as str]
             [promesa.core :as p]
             [shipshape.probes.auth :as auth]
+            [shipshape.probes.websocket :as ws-probe]
             [shipshape.report.json :as report-json]
             [shipshape.report.markdown :as report-md]
             [shipshape.severity :as sev]
@@ -31,11 +32,12 @@
 (defn- warn! [msg]
   (.write js/process.stderr (str msg "\n")))
 
-(defn- merge-admin-result [config {:keys [ok? session-jar session-cookie error]}]
+(defn- merge-admin-result [config {:keys [ok? session-jar session-cookie csrf-token error]}]
   (if ok?
     (assoc config
            :session-jar session-jar
-           :session-cookie session-cookie)
+           :session-cookie session-cookie
+           :csrf-token csrf-token)
     (do (warn! (str "shared-session bootstrap failed; "
                     "probes will run unauthenticated. "
                     "error=" (pr-str error)))
@@ -51,6 +53,35 @@
                     "error=" (pr-str error)))
         config)))
 
+(defn- merge-ws-doc-result
+  [config {:keys [ok? doc-id doc-type source error]}]
+  (if ok?
+    (assoc config
+           :ws-doc-id doc-id
+           :ws-doc-type doc-type
+           :ws-doc-source source)
+    (do (warn! (str "ws-doc bootstrap failed; WS frame-validation tests "
+                    "will emit info-skip findings. "
+                    "error=" (pr-str error)))
+        config)))
+
+(defn- bootstrap-ws-doc!
+  "After the admin session is up, resolve a real wiki id for the
+   WebSocket probe to target. Without this the WS sub-tests would
+   either fuzz a non-existent UUID (masking real validation behavior)
+   or hit 403 and report meaningless findings. Threaded into the
+   shared-session bootstrap so it runs exactly once per CLI invocation."
+  [config]
+  (if (or (str/blank? (:target config))
+          (nil? (:session-jar config)))
+    (p/resolved config)
+    (-> (ws-probe/bootstrap-doc! config)
+        (p/then (fn [result] (merge-ws-doc-result config result)))
+        (p/catch (fn [e]
+                   (warn! (str "ws-doc bootstrap threw: "
+                               (some-> e .-message)))
+                   config)))))
+
 (defn- bootstrap-shared-session!
   "Performs a one-time admin + non-admin login so downstream probes can
    share cookie jars instead of each running their own /api/auth/login
@@ -59,8 +90,10 @@
    probe — using the admin jar there would falsely flag /api/admin/* as
    exposed. Returns a promise of the config map, augmented with
    `:session-jar`/`:session-cookie` and `:non-admin-session-jar`/
-   `:non-admin-session-cookie` on success. Failures are warned about and
-   the corresponding keys are left absent so probes degrade gracefully."
+   `:non-admin-session-cookie` on success, plus `:ws-doc-id`/`:ws-doc-type`
+   so the WebSocket probe can target a real room. Failures are warned
+   about and the corresponding keys are left absent so probes degrade
+   gracefully."
   [config]
   (if (str/blank? (:target config))
     (p/resolved config)
@@ -70,6 +103,7 @@
                   (-> config
                       (merge-admin-result admin)
                       (merge-non-admin-result non-admin))))
+        (p/then bootstrap-ws-doc!)
         (p/catch (fn [e]
                    (warn! (str "shared-session bootstrap threw: "
                                (some-> e .-message)
