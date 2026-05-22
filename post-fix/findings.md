@@ -1,6 +1,6 @@
 # shipshapesec Audit Report
 
-_Generated: 2026-05-22T03:02:46.038Z_
+_Generated: 2026-05-22T03:26:02.846Z_
 
 **Findings:** 71
 

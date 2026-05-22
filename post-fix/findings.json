@@ -1,5 +1,5 @@
 {
-  "generated-at": "2026-05-22T03:02:46.035Z",
+  "generated-at": "2026-05-22T03:26:02.841Z",
   "findings-count": 71,
   "severity-summary": {
     "info": 1,
@@ -25,9 +25,9 @@
       },
       "title": "CSP: no report-uri or report-to directive",
       "recommendation": "Serve a strict default-src 'self' policy, replace 'unsafe-inline' with nonces or hashes, drop 'unsafe-eval', and attach a report-uri or report-to endpoint so violations are observable.",
-      "id": "F-mpgc3w0v-1",
+      "id": "F-mpgcxtjt-1",
       "severity": "info",
-      "timestamp": "2026-05-22T03:02:44.191Z",
+      "timestamp": "2026-05-22T03:26:00.665Z",
       "endpoint": "/"
     },
     {
@@ -42,9 +42,9 @@
       },
       "title": "Header: Permissions-Policy missing",
       "recommendation": "Set this header on every HTML response from the API and the static host.",
-      "id": "F-mpgc3w2b-2",
+      "id": "F-mpgcxtl8-2",
       "severity": "low",
-      "timestamp": "2026-05-22T03:02:44.243Z",
+      "timestamp": "2026-05-22T03:26:00.716Z",
       "endpoint": "/"
     },
     {
@@ -63,9 +63,9 @@
       },
       "title": "Secret: log call references 'password' at ../ship/api/src/db/seed.ts:123",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w47-3",
+      "id": "F-mpgcxtmu-3",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.311Z",
+      "timestamp": "2026-05-22T03:26:00.774Z",
       "endpoint": "../ship/api/src/db/seed.ts"
     },
     {
@@ -84,9 +84,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/db/seed.ts:1247",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w48-4",
+      "id": "F-mpgcxtmv-4",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.312Z",
+      "timestamp": "2026-05-22T03:26:00.775Z",
       "endpoint": "../ship/api/src/db/seed.ts"
     },
     {
@@ -105,9 +105,9 @@
       },
       "title": "Secret: log call references 'Password' at ../ship/api/src/db/seed.ts:1249",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w48-5",
+      "id": "F-mpgcxtmv-5",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.312Z",
+      "timestamp": "2026-05-22T03:26:00.775Z",
       "endpoint": "../ship/api/src/db/seed.ts"
     },
     {
@@ -126,9 +126,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/middleware/auth.ts:98",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w4a-6",
+      "id": "F-mpgcxtmx-6",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.314Z",
+      "timestamp": "2026-05-22T03:26:00.777Z",
       "endpoint": "../ship/api/src/middleware/auth.ts"
     },
     {
@@ -147,9 +147,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/routes/admin-credentials.ts:502",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w4i-7",
+      "id": "F-mpgcxtn1-7",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.322Z",
+      "timestamp": "2026-05-22T03:26:00.781Z",
       "endpoint": "../ship/api/src/routes/admin-credentials.ts"
     },
     {
@@ -168,9 +168,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:104",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w4k-8",
+      "id": "F-mpgcxtn3-8",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.324Z",
+      "timestamp": "2026-05-22T03:26:00.783Z",
       "endpoint": "../ship/api/src/routes/api-tokens.ts"
     },
     {
@@ -189,9 +189,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:195",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w4k-9",
+      "id": "F-mpgcxtn3-9",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.324Z",
+      "timestamp": "2026-05-22T03:26:00.783Z",
       "endpoint": "../ship/api/src/routes/api-tokens.ts"
     },
     {
@@ -210,9 +210,9 @@
       },
       "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:131",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-10",
+      "id": "F-mpgcxtnp-10",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.805Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -231,9 +231,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:132",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-11",
+      "id": "F-mpgcxtnp-11",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.805Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -252,9 +252,9 @@
       },
       "title": "Secret: log call references 'authorization' at ../ship/api/src/services/caia.ts:234",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-12",
+      "id": "F-mpgcxtnq-12",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -273,9 +273,9 @@
       },
       "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:236",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-13",
+      "id": "F-mpgcxtnq-13",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -294,9 +294,9 @@
       },
       "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:247",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-14",
+      "id": "F-mpgcxtnq-14",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -315,9 +315,9 @@
       },
       "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:257",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-15",
+      "id": "F-mpgcxtnq-15",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -336,9 +336,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:279",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-16",
+      "id": "F-mpgcxtnq-16",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -357,9 +357,9 @@
       },
       "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:282",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-17",
+      "id": "F-mpgcxtnq-17",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -378,9 +378,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/caia.ts:349",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5d-18",
+      "id": "F-mpgcxtnq-18",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.353Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/caia.ts"
     },
     {
@@ -399,9 +399,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:67",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-19",
+      "id": "F-mpgcxtnq-19",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -420,9 +420,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:74",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-20",
+      "id": "F-mpgcxtnq-20",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -441,9 +441,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:82",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-21",
+      "id": "F-mpgcxtnq-21",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -462,9 +462,9 @@
       },
       "title": "Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:90",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-22",
+      "id": "F-mpgcxtnq-22",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -483,9 +483,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:106",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-23",
+      "id": "F-mpgcxtnq-23",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -504,9 +504,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:112",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-24",
+      "id": "F-mpgcxtnq-24",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -525,9 +525,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:130",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-25",
+      "id": "F-mpgcxtnq-25",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -546,9 +546,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:131",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-26",
+      "id": "F-mpgcxtnq-26",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -567,9 +567,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:132",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-27",
+      "id": "F-mpgcxtnq-27",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -588,9 +588,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:133",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-28",
+      "id": "F-mpgcxtnq-28",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -609,9 +609,9 @@
       },
       "title": "Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:141",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-29",
+      "id": "F-mpgcxtnq-29",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -630,9 +630,9 @@
       },
       "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:145",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-30",
+      "id": "F-mpgcxtnq-30",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -651,9 +651,9 @@
       },
       "title": "Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:152",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-31",
+      "id": "F-mpgcxtnq-31",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -672,9 +672,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:155",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-32",
+      "id": "F-mpgcxtnq-32",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -693,9 +693,9 @@
       },
       "title": "Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:172",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-33",
+      "id": "F-mpgcxtnq-33",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -714,9 +714,9 @@
       },
       "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:179",
       "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.",
-      "id": "F-mpgc3w5e-34",
+      "id": "F-mpgcxtnq-34",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.354Z",
+      "timestamp": "2026-05-22T03:26:00.806Z",
       "endpoint": "../ship/api/src/services/secrets-manager.ts"
     },
     {
@@ -738,9 +738,9 @@
       },
       "title": "Rate-limit: no HTTP 429 from sensitive endpoint under burst load",
       "recommendation": "Apply an IP- and account-scoped rate limiter (e.g. express-rate-limit) with stricter caps on auth endpoints. Reject excess requests with 429 plus Retry-After.",
-      "id": "F-mpgc3wg5-35",
+      "id": "F-mpgcxtx1-35",
       "severity": "medium",
-      "timestamp": "2026-05-22T03:02:44.741Z",
+      "timestamp": "2026-05-22T03:26:01.141Z",
       "endpoint": "/api/documents"
     },
     {
@@ -766,9 +766,9 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpgc3wzt-36",
+      "id": "F-mpgcxurz-36",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.449Z"
+      "timestamp": "2026-05-22T03:26:02.255Z"
     },
     {
       "description": "Vulnerable dependency path-to-regexp <0.1.13 (advisory: GHSA-37ch-88jc-xwx2). Fix available: path-to-regexp@>=0.1.13. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -793,9 +793,9 @@
       },
       "title": "Vulnerable dependency: path-to-regexp",
       "recommendation": "Upgrade path-to-regexp to >=0.1.13 or later.",
-      "id": "F-mpgc3x01-37",
+      "id": "F-mpgcxus6-37",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.457Z"
+      "timestamp": "2026-05-22T03:26:02.262Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.5 (advisory: GHSA-m7jm-9gc2-mpf2). Fix available: fast-xml-parser@>=5.3.5. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -820,9 +820,9 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.3.5 or later.",
-      "id": "F-mpgc3x08-38",
+      "id": "F-mpgcxusd-38",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.464Z"
+      "timestamp": "2026-05-22T03:26:02.269Z"
     },
     {
       "description": "Vulnerable dependency picomatch >=4.0.0 <4.0.4 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=4.0.4. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -847,9 +847,9 @@
       },
       "title": "Vulnerable dependency: picomatch",
       "recommendation": "Upgrade picomatch to >=4.0.4 or later.",
-      "id": "F-mpgc3x0f-39",
+      "id": "F-mpgcxusk-39",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.471Z"
+      "timestamp": "2026-05-22T03:26:02.276Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -874,9 +874,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
-      "id": "F-mpgc3x0m-40",
+      "id": "F-mpgcxusr-40",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.478Z"
+      "timestamp": "2026-05-22T03:26:02.283Z"
     },
     {
       "description": "Vulnerable dependency fast-uri <=3.1.0 (advisory: GHSA-q3j6-qgpj-74h6). Fix available: fast-uri@>=3.1.1. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -901,9 +901,9 @@
       },
       "title": "Vulnerable dependency: fast-uri",
       "recommendation": "Upgrade fast-uri to >=3.1.1 or later.",
-      "id": "F-mpgc3x0u-41",
+      "id": "F-mpgcxusy-41",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.486Z"
+      "timestamp": "2026-05-22T03:26:02.290Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.7 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=5.1.7. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -928,9 +928,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.7 or later.",
-      "id": "F-mpgc3x12-42",
+      "id": "F-mpgcxut5-42",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.494Z"
+      "timestamp": "2026-05-22T03:26:02.297Z"
     },
     {
       "description": "Vulnerable dependency picomatch <2.3.2 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=2.3.2. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -955,9 +955,9 @@
       },
       "title": "Vulnerable dependency: picomatch",
       "recommendation": "Upgrade picomatch to >=2.3.2 or later.",
-      "id": "F-mpgc3x19-43",
+      "id": "F-mpgcxutc-43",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.501Z"
+      "timestamp": "2026-05-22T03:26:02.304Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-685m-2w69-288q). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -982,9 +982,9 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpgc3x1g-44",
+      "id": "F-mpgcxutk-44",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.508Z"
+      "timestamp": "2026-05-22T03:26:02.312Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-v9p9-hfj2-hcw8). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1009,9 +1009,9 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpgc3x1n-45",
+      "id": "F-mpgcxutr-45",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.516Z"
+      "timestamp": "2026-05-22T03:26:02.319Z"
     },
     {
       "description": "Vulnerable dependency fast-uri <=3.1.1 (advisory: GHSA-v39h-62p7-jpjc). Fix available: fast-uri@>=3.1.2. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1036,9 +1036,9 @@
       },
       "title": "Vulnerable dependency: fast-uri",
       "recommendation": "Upgrade fast-uri to >=3.1.2 or later.",
-      "id": "F-mpgc3x1u-46",
+      "id": "F-mpgcxuty-46",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.522Z"
+      "timestamp": "2026-05-22T03:26:02.326Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.5.6 (advisory: GHSA-8gc5-j5rx-235r). Fix available: fast-xml-parser@>=5.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1063,9 +1063,9 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.5.6 or later.",
-      "id": "F-mpgc3x21-47",
+      "id": "F-mpgcxuu4-47",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.529Z"
+      "timestamp": "2026-05-22T03:26:02.332Z"
     },
     {
       "description": "Vulnerable dependency path-to-regexp >=8.0.0 <8.4.0 (advisory: GHSA-j3q9-mxjg-w52f). Fix available: path-to-regexp@>=8.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1090,9 +1090,9 @@
       },
       "title": "Vulnerable dependency: path-to-regexp",
       "recommendation": "Upgrade path-to-regexp to >=8.4.0 or later.",
-      "id": "F-mpgc3x28-48",
+      "id": "F-mpgcxuub-48",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.536Z"
+      "timestamp": "2026-05-22T03:26:02.339Z"
     },
     {
       "description": "Vulnerable dependency svgo >=3.0.0 <3.3.3 (advisory: GHSA-xpqw-6gx7-v673). Fix available: svgo@>=3.3.3. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1117,9 +1117,9 @@
       },
       "title": "Vulnerable dependency: svgo",
       "recommendation": "Upgrade svgo to >=3.3.3 or later.",
-      "id": "F-mpgc3x2f-49",
+      "id": "F-mpgcxuuh-49",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.543Z"
+      "timestamp": "2026-05-22T03:26:02.345Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.6 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=9.0.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1144,9 +1144,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.6 or later.",
-      "id": "F-mpgc3x2m-50",
+      "id": "F-mpgcxuuo-50",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.550Z"
+      "timestamp": "2026-05-22T03:26:02.352Z"
     },
     {
       "description": "Vulnerable dependency vite >=6.0.0 <=6.4.1 (advisory: GHSA-p9ff-h696-f583). Fix available: vite@>=6.4.2. Affected features: frontend.",
@@ -1173,9 +1173,9 @@
       },
       "title": "Vulnerable dependency: vite",
       "recommendation": "Upgrade vite to >=6.4.2 or later.",
-      "id": "F-mpgc3x2u-51",
+      "id": "F-mpgcxuuv-51",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.558Z"
+      "timestamp": "2026-05-22T03:26:02.359Z"
     },
     {
       "description": "Vulnerable dependency flatted <3.4.0 (advisory: GHSA-25h7-pfq9-p65f). Fix available: flatted@>=3.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1200,9 +1200,9 @@
       },
       "title": "Vulnerable dependency: flatted",
       "recommendation": "Upgrade flatted to >=3.4.0 or later.",
-      "id": "F-mpgc3x31-52",
+      "id": "F-mpgcxuv2-52",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.565Z"
+      "timestamp": "2026-05-22T03:26:02.366Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-66ff-xgx4-vchm). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1227,9 +1227,9 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpgc3x39-53",
+      "id": "F-mpgcxuv9-53",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.573Z"
+      "timestamp": "2026-05-22T03:26:02.373Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1254,9 +1254,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
-      "id": "F-mpgc3x3g-54",
+      "id": "F-mpgcxuvh-54",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.580Z"
+      "timestamp": "2026-05-22T03:26:02.381Z"
     },
     {
       "description": "Vulnerable dependency hono <4.12.4 (advisory: GHSA-q5qw-h33p-qvwr). Fix available: hono@>=4.12.4. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1281,9 +1281,9 @@
       },
       "title": "Vulnerable dependency: hono",
       "recommendation": "Upgrade hono to >=4.12.4 or later.",
-      "id": "F-mpgc3x3o-55",
+      "id": "F-mpgcxuvo-55",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.588Z"
+      "timestamp": "2026-05-22T03:26:02.388Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1308,9 +1308,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
-      "id": "F-mpgc3x3v-56",
+      "id": "F-mpgcxuvu-56",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.595Z"
+      "timestamp": "2026-05-22T03:26:02.394Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-vrm6-8vpv-qv8q). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1335,9 +1335,9 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpgc3x42-57",
+      "id": "F-mpgcxuw1-57",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.602Z"
+      "timestamp": "2026-05-22T03:26:02.401Z"
     },
     {
       "description": "Vulnerable dependency rollup >=4.0.0 <4.59.0 (advisory: GHSA-mw96-cpmx-2vgc). Fix available: rollup@>=4.59.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1362,9 +1362,9 @@
       },
       "title": "Vulnerable dependency: rollup",
       "recommendation": "Upgrade rollup to >=4.59.0 or later.",
-      "id": "F-mpgc3x49-58",
+      "id": "F-mpgcxuw8-58",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.609Z"
+      "timestamp": "2026-05-22T03:26:02.408Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-jvwf-75h9-cwgg). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1389,9 +1389,9 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpgc3x4g-59",
+      "id": "F-mpgcxuwe-59",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.616Z"
+      "timestamp": "2026-05-22T03:26:02.414Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-f269-vfmq-vjvj). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1416,9 +1416,9 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpgc3x4n-60",
+      "id": "F-mpgcxuwl-60",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.623Z"
+      "timestamp": "2026-05-22T03:26:02.421Z"
     },
     {
       "description": "Vulnerable dependency flatted <=3.4.1 (advisory: GHSA-rf6f-7fwh-wjgh). Fix available: flatted@>=3.4.2. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1443,9 +1443,9 @@
       },
       "title": "Vulnerable dependency: flatted",
       "recommendation": "Upgrade flatted to >=3.4.2 or later.",
-      "id": "F-mpgc3x4u-61",
+      "id": "F-mpgcxuws-61",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.630Z"
+      "timestamp": "2026-05-22T03:26:02.428Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <7.5.5 (advisory: GHSA-xq3m-2v4x-88gg). Fix available: protobufjs@>=7.5.5. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1470,9 +1470,9 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.5 or later.",
-      "id": "F-mpgc3x50-62",
+      "id": "F-mpgcxuwy-62",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.636Z"
+      "timestamp": "2026-05-22T03:26:02.434Z"
     },
     {
       "description": "Vulnerable dependency lodash >=4.0.0 <=4.17.23 (advisory: GHSA-r5fr-rjxr-66jc). Fix available: lodash@>=4.18.0. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1497,9 +1497,9 @@
       },
       "title": "Vulnerable dependency: lodash",
       "recommendation": "Upgrade lodash to >=4.18.0 or later.",
-      "id": "F-mpgc3x57-63",
+      "id": "F-mpgcxux5-63",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.643Z"
+      "timestamp": "2026-05-22T03:26:02.441Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.6 (advisory: GHSA-jmr7-xgp7-cmfj). Fix available: fast-xml-parser@>=5.3.6. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1524,9 +1524,9 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.3.6 or later.",
-      "id": "F-mpgc3x5e-64",
+      "id": "F-mpgcxuxc-64",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.650Z"
+      "timestamp": "2026-05-22T03:26:02.448Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1551,9 +1551,9 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
-      "id": "F-mpgc3x5l-65",
+      "id": "F-mpgcxuxi-65",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.657Z"
+      "timestamp": "2026-05-22T03:26:02.454Z"
     },
     {
       "description": "Vulnerable dependency @hono/node-server <1.19.10 (advisory: GHSA-wc8c-qw6v-h7f6). Fix available: @hono/node-server@>=1.19.10. Affected features: not detected in api/, web/, or shared/ source trees.",
@@ -1578,9 +1578,9 @@
       },
       "title": "Vulnerable dependency: @hono/node-server",
       "recommendation": "Upgrade @hono/node-server to >=1.19.10 or later.",
-      "id": "F-mpgc3x5s-66",
+      "id": "F-mpgcxuxo-66",
       "severity": "high",
-      "timestamp": "2026-05-22T03:02:45.664Z"
+      "timestamp": "2026-05-22T03:26:02.460Z"
     },
     {
       "description": "Sent random bytes, a JSON text frame, and an empty frame. Server closed with code 1006. Post-test healthcheck failed (status=nil); treating as server crash.",
@@ -1602,9 +1602,9 @@
       },
       "title": "Server closed connection with abnormal code on malformed frames",
       "recommendation": "Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.",
-      "id": "F-mpgc3x7c-67",
+      "id": "F-mpgcxuzj-67",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.720Z",
+      "timestamp": "2026-05-22T03:26:02.527Z",
       "endpoint": "ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197"
     },
     {
@@ -1621,9 +1621,9 @@
       },
       "title": "Server crashed during oversized-frame progression",
       "recommendation": "Enforce maxPayload on the WebSocket server and reject with code 1009 before processing.",
-      "id": "F-mpgc3x7f-68",
+      "id": "F-mpgcxuzl-68",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.723Z",
+      "timestamp": "2026-05-22T03:26:02.529Z",
       "endpoint": "ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197"
     },
     {
@@ -1639,9 +1639,9 @@
       },
       "title": "Server closed abnormally on unexpected message types",
       "recommendation": "Ignore unsupported frame types or close cleanly with 1003.",
-      "id": "F-mpgc3x7g-69",
+      "id": "F-mpgcxuzm-69",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.724Z",
+      "timestamp": "2026-05-22T03:26:02.530Z",
       "endpoint": "ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197"
     },
     {
@@ -1663,9 +1663,9 @@
       },
       "title": "Server health degraded after WS message burst",
       "recommendation": "Wrap message handling so per-conn flooding cannot stall the event loop. A per-conn rate limiter that drops or closes is the standard mitigation.",
-      "id": "F-mpgc3x7h-70",
+      "id": "F-mpgcxuzn-70",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:45.725Z",
+      "timestamp": "2026-05-22T03:26:02.531Z",
       "endpoint": "ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197"
     },
     {
@@ -1689,9 +1689,9 @@
       },
       "title": "Server health degraded after WS connection burst",
       "recommendation": "Cap concurrent collaboration upgrades per IP and reject the excess at the HTTP layer before allocating a Yjs document.",
-      "id": "F-mpgc3xg1-71",
+      "id": "F-mpgcxv88-71",
       "severity": "critical",
-      "timestamp": "2026-05-22T03:02:46.033Z",
+      "timestamp": "2026-05-22T03:26:02.840Z",
       "endpoint": "ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197"
     }
   ]

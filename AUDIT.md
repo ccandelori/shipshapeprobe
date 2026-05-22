@@ -7,8 +7,10 @@
 shared-session bootstrap, non-admin fixture, and authenticated rate-limit
 burst, plus this cycle's WS seed-doc discover-or-create
 (`task/16-ws-seed-doc`), dedicated WS connection-/message-burst probes,
-input coverage across all six writable doc types + PATCH paths, and the
-three-source secrets/log-leak split.
+input coverage across all six writable doc types + PATCH paths +
+TipTap content (CREATE + dedicated `/content`) + property-backed
+convenience fields (`hypothesis`, `plan`, `design_review_notes`,
+`rejection_reason`), and the three-source secrets/log-leak split.
 
 ## Reproduce this audit on a fresh instance
 
@@ -41,7 +43,7 @@ LOW 1, INFO 1 — 71 findings total.**
 | Security probe tool                     | **Runnable: Yes** — `./run.sh` against a live Ship instance produces JSON + Markdown reports.               |
 | Auth / session vulnerabilities          | **0.** Token entropy, JWT/none, cookie expiry, unauth-route enumeration, and privilege escalation (non-admin → `/api/admin/users`) all pass cleanly. The earlier CRITICAL "Admin route accessible to non-admin session" was a probe self-test against the super-admin jar; the non-admin fixture closes it. |
 | WebSocket validation failures           | **5 × CRITICAL** against `ws://localhost:3000/collaboration/wiki:<discovered-id>`: malformed-frame abnormal close, server crash during oversized-frame progression, abnormal close on unexpected message types, plus health-degraded outcomes after the dedicated connection burst and message burst. The probe-side hardcoded UUID is gone (Notes §3); the bursts reach the real upgrade and the post-burst `/health` check confirms the server stops responding. |
-| Input sanitization failures             | **0** across the expanded matrix: `/api/documents` POST for all six `document_type`s in `createDocumentSchema` (wiki, issue, program, project, sprint, person) plus the legacy `/api/issues` POST, plus `/api/documents/:id` and `/api/issues/:id` PATCH via seed-then-patch-then-readback. Each row runs the 5-payload stored-XSS set and the 10 KB → 100 KB → 1 MB length progression on `:title`. |
+| Input sanitization failures             | **0** across the expanded 15-surface matrix: `/api/documents` POST for all six `document_type`s in `createDocumentSchema` (wiki, issue, program, project, sprint, person) on `:title`, plus the wiki CREATE TipTap `content.text` leaf, the legacy `/api/issues` POST on `:title`, plus PATCH coverage across `/api/documents/:id` (wiki title), `/api/documents/:id/content` (TipTap text), `/api/documents/:id` for sprint `hypothesis` / sprint `plan` / project `design_review_notes` / issue `rejection_reason` (the four `updateDocumentSchema` convenience strings folded into `properties` JSONB), and `/api/issues/:id` (title). Each row runs the 5-payload stored-XSS set and the 10 KB → 100 KB → 1 MB length progression on its targeted field. |
 | High / Critical CVEs in dependencies    | **31** total (2 critical + 29 high) per `pnpm audit`. Per-package list in `post-fix/findings.md`. Both criticals are the same package (`protobufjs`) reached via different paths; only 1 was a direct dependency (`express-rate-limit`, closed by Fix 02), the rest are transitive. |
 | CORS / CSP misconfiguration             | Yes (low/info) — Permissions-Policy header missing (LOW); CSP present but lacks a `report-uri` / `report-to` directive (INFO). CORS is clean — `/api/health` does not reflect `Origin: attacker.example`. |
 | Secrets exposure risk                   | **32 × MEDIUM** from the new server-source log-leak sub-scan (Notes §6). All hits are *variable-name* matches (the log call interpolates a binding named `password`, `token`, `secret`, `credentials`, etc.) inside `api/src/db/seed.ts`, `api/src/middleware/auth.ts`, `api/src/routes/{api-tokens,admin-credentials}.ts`, `api/src/services/{caia,secrets-manager}.ts`. The client-bundle scan (`web/dist`) and the committed-artifact scan (`baselines/`, `coverage/`) are both clean. |
@@ -142,29 +144,45 @@ gone.
 #### Input probe coverage matrix
 
 The writable surface is exercised across every `document_type`
-accepted by `createDocumentSchema`, and against `updateDocumentSchema`
-via the PATCH paths. Each row runs the stored-XSS payload set
-(5 payloads × `:title`) and the length progression (10 KB → 100 KB →
-1 MB on `:title`).
+accepted by `createDocumentSchema`, the visible TipTap `content.text`
+leaf, and the four property-backed convenience fields exposed via
+`updateDocumentSchema` (`hypothesis`, `plan`, `design_review_notes`,
+`rejection_reason`). Each row runs the stored-XSS payload set
+(5 payloads) and the length progression (10 KB → 100 KB → 1 MB) on the
+listed field — for the TipTap surfaces the payload is placed at the
+`[:content :content 0 :content 0 :text]` leaf via
+`input/place-payload`.
 
-| Surface                          | Verb  | Doc type | Fields probed | Skipped (reason) |
-|----------------------------------|-------|----------|---------------|------------------|
-| `/api/documents`                 | POST  | wiki     | title         | document_type (Zod-enum); properties (JSONB free-form); content (TipTap JSON) |
-| `/api/documents`                 | POST  | issue    | title         | properties (state/priority/estimate JSONB, opaque to single-string probe) |
-| `/api/documents`                 | POST  | program  | title         | properties (RACI ids are UUIDs, not strings) |
-| `/api/documents`                 | POST  | project  | title         | properties (ICE ints are bounded; design_review_notes capped at 2000 by Zod) |
-| `/api/documents`                 | POST  | sprint   | title         | hypothesis/plan (string but stored on properties; covered structurally) |
-| `/api/documents`                 | POST  | person   | title         | properties (JSONB free-form, opaque) |
-| `/api/issues`                    | POST  | —        | title         | properties (JSONB); description (TipTap, posted via /content endpoint) |
-| `/api/documents/:id`             | PATCH | wiki     | title         | content (TipTap); design_review_notes (Zod-capped at 2000) |
-| `/api/issues/:id`                | PATCH | —        | title         | properties (JSONB) |
+| #  | Surface                                | Verb  | Doc type | Field probed             | Notes                                                                 |
+|----|----------------------------------------|-------|----------|--------------------------|-----------------------------------------------------------------------|
+| 1  | `/api/documents`                       | POST  | wiki     | `title`                  | `createDocumentSchema` title path                                     |
+| 2  | `/api/documents`                       | POST  | issue    | `title`                  | createDocumentSchema title path                                       |
+| 3  | `/api/documents`                       | POST  | program  | `title`                  | createDocumentSchema title path                                       |
+| 4  | `/api/documents`                       | POST  | project  | `title`                  | createDocumentSchema title path                                       |
+| 5  | `/api/documents`                       | POST  | sprint   | `title`                  | createDocumentSchema title path                                       |
+| 6  | `/api/documents`                       | POST  | person   | `title`                  | createDocumentSchema title path                                       |
+| 7  | `/api/documents`                       | POST  | wiki     | TipTap `content.text`    | Payload placed at the text-leaf; Zod TipTap validator must accept it  |
+| 8  | `/api/issues`                          | POST  | —        | `title`                  | Legacy issue-CREATE shortcut still in routes                          |
+| 9  | `/api/documents/:id`                   | PATCH | wiki     | `title`                  | Seed-then-PATCH-then-readback on the title path                       |
+| 10 | `/api/documents/:id/content`           | PATCH | wiki     | TipTap `content.text`    | Dedicated content-PATCH route; strict Zod TipTap shape on the body    |
+| 11 | `/api/documents/:id`                   | PATCH | sprint   | `hypothesis`             | Top-level convenience field; Ship folds it into `properties` JSONB    |
+| 12 | `/api/documents/:id`                   | PATCH | sprint   | `plan`                   | Same convenience-field path as `hypothesis`                           |
+| 13 | `/api/documents/:id`                   | PATCH | project  | `design_review_notes`    | `updateDocumentSchema` caps the field at 2000 chars; 10 KB row exercises the cap |
+| 14 | `/api/documents/:id`                   | PATCH | issue    | `rejection_reason`       | Convenience field on the issue update payload                         |
+| 15 | `/api/issues/:id`                      | PATCH | —        | `title`                  | Legacy `/api/issues` PATCH path                                       |
 
-UPDATE rows are seed-then-patch-then-readback: the probe POSTs a clean
-`shipshapesec-seed` body to mint an id, fires the payload-laden body via
-PATCH against that id, then GETs the readback to look for un-encoded
-reflection. The skipped fields are documented inline in
-`src/shipshape/probes/input.cljs` (`writable-endpoints`) so future
-expansion can pick them up without re-discovering the rationale.
+UPDATE rows (9–15) are seed-then-patch-then-readback: the probe POSTs a
+clean `shipshapesec-seed` body to mint an id, fires the payload-laden
+body via PATCH against that id, then GETs the readback to look for
+un-encoded reflection. The TipTap surfaces (#7 and #10) carry their
+payload at the deeply-nested text leaf rather than the body root —
+`writable-endpoints` declares the nested `:field-paths` and
+`place-payload`/`field-path` resolve them so future expansion of the
+matrix only needs a new row, not new transport code. Surfaces still
+deliberately not probed are listed inline in
+`src/shipshape/probes/input.cljs` next to each endpoint as `:skipped`
+rationale (Zod enums, opaque JSONB free-form blobs, UUID-typed fields,
+and bounded integers).
 
 ### Dependency Vulnerabilities
 
