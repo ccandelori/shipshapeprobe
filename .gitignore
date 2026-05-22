@@ -1,8 +1,11 @@
 node_modules/
 reports/
+out/
 .DS_Store
 *.log
 .nbb/
+.cpcache/
+.nrepl-port
 .claude/worktrees/
 .clj-kondo/
 .lsp/
