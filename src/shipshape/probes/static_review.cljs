@@ -36,15 +36,25 @@
 (def ^:private default-rate-limit-requests 100)
 
 (def ^:private rate-limit-endpoints
+  ;; `:auth?` marks routes that sit behind Ship's authMiddleware. Bursting
+  ;; those without a session 401s before any rate limiter fires, which
+  ;; produces a false "no 429" finding — the burst stresses auth, not the
+  ;; route's limiter. Endpoints with `:auth?` are only fired when the
+  ;; runner injects `:session-jar` into config; otherwise we emit an :info
+  ;; skip rather than a misleading result.
   [{:path "/api/auth/login"
     :method :post
     :body {:email "shipshapesec-probe@example.invalid"
            :password "shipshapesec-probe-junk-credential"}
-    :login? true}
+    :login? true
+    :auth? false
+    :credentials "junk: shipshapesec-probe@example.invalid"}
    {:path "/api/documents"
     :method :get
     :body nil
-    :login? false}])
+    :login? false
+    :auth? true
+    :credentials "shared admin session"}])
 
 (def ^:private secret-patterns
   ;; Each pattern is matched case-insensitively, line-by-line. The :label is
@@ -520,7 +530,7 @@
 ;; ---------------------------------------------------------------------------
 
 (defn- rate-limit-finding
-  [{:keys [target endpoint method severity total count-429 hist title]}]
+  [{:keys [target endpoint method severity total count-429 hist title credentials]}]
   (f/make-finding
    {:category :static-review
     :title (str "Rate-limit: " title)
@@ -538,8 +548,27 @@
                :total total
                :count-429 count-429
                :status-histogram hist
-               :credentials "junk: shipshapesec-probe@example.invalid"}
+               :credentials credentials}
     :recommendation "Apply an IP- and account-scoped rate limiter (e.g. express-rate-limit) with stricter caps on auth endpoints. Reject excess requests with 429 plus Retry-After."}))
+
+(defn- rate-limit-skip-finding
+  "Emitted when an authenticated burst can't run because no shared session
+   was bootstrapped. Without a session the request 401s before reaching the
+   route's rate limiter, so any 'no 429' signal is meaningless."
+  [{:keys [target endpoint method]}]
+  (f/make-finding
+   {:category :static-review
+    :title (str "Rate-limit: burst skipped for " endpoint " (no shared session)")
+    :severity :info
+    :endpoint endpoint
+    :description (str "Skipped " method " burst against " target endpoint
+                      " because the route requires authentication and no "
+                      "shared session was bootstrapped. Bursting unauthenticated "
+                      "only stresses authMiddleware, never the route's rate "
+                      "limiter, so the result would be a false negative.")
+    :repro [(str "Re-run with --login or seed the target so /api/auth/login succeeds")
+            (str "Confirm burst on " endpoint " then sees a mix of 200 and 429")]
+    :recommendation "Bootstrap a session so authenticated burst probes reach the route handler."}))
 
 (defn classify-rate-limit
   "Pure: given the observed status histogram, total requests sent, and whether
@@ -568,54 +597,72 @@
 
 (defn- send-burst
   "Fires N parallel requests against `url` and resolves to a vector of
-   {:status int} maps (network errors collapse to :status 0)."
-  [{:keys [method url body n timeout-ms]}]
+   {:status int} maps (network errors collapse to :status 0). When
+   `:cookie-jar` is supplied, each request sends and absorbs cookies so
+   bursts against authenticated routes actually reach the handler."
+  [{:keys [method url body cookie-jar n timeout-ms]}]
   (p/all
    (for [_ (range n)]
      (-> (http/request {:method method
                         :url url
                         :body body
+                        :cookie-jar cookie-jar
                         :timeout-ms timeout-ms})
          (p/then (fn [r] {:status (:status r)}))
          (p/catch (fn [_] {:status 0}))))))
+
+(defn- run-rate-limit-burst
+  "Runs one endpoint's burst and returns a Promise<vector-of-0-or-1-findings>."
+  [{:keys [target session-jar]}
+   {:keys [path method body login? auth? credentials]}
+   n]
+  (let [method-str (-> method name str/upper-case)
+        jar (when auth? session-jar)]
+    (if (and auth? (nil? jar))
+      (p/resolved [(rate-limit-skip-finding {:target target
+                                             :endpoint path
+                                             :method method-str})])
+      (p/let [responses (send-burst {:method method
+                                     :url (str target path)
+                                     :body body
+                                     :cookie-jar jar
+                                     :n n
+                                     :timeout-ms 5000})
+              hist (histogram :status responses)
+              classification (classify-rate-limit
+                              {:hist hist :total n :login? login?})]
+        (if classification
+          [(rate-limit-finding
+            (merge classification
+                   {:target target
+                    :endpoint path
+                    :method method-str
+                    :total n
+                    :hist hist
+                    :credentials credentials}))]
+          [])))))
 
 (defn test-rate-limiting
   "Fires `:rate-limit-requests` (default 100) parallel requests at each
    sensitive endpoint and classifies the response. Returns Promise<vector of
    findings>. Safety: login spam uses obviously-junk credentials; the test
-   can be disabled with `:skip-rate-limit? true`."
-  [{:keys [target rate-limit-requests skip-rate-limit?] :as config}]
-  (let [n (max 10 (or rate-limit-requests default-rate-limit-requests))]
-    (cond
-      skip-rate-limit?
-      (p/resolved
-       [(f/make-finding
-         {:category :static-review
-          :title "Rate-limit: probe skipped via :skip-rate-limit?"
-          :severity :info
-          :description "Rate-limit burst test was disabled by config. Re-run without :skip-rate-limit? to exercise sensitive endpoints."
-          :recommendation "Re-run the probe with rate limiting enabled when the target is non-production."})])
-
-      :else
-      (p/let [results
-              (p/all
-               (for [{:keys [path method body login?]} rate-limit-endpoints]
-                 (p/let [url (str target path)
-                         responses (send-burst {:method method :url url
-                                                :body body :n n
-                                                :timeout-ms 5000})
-                         hist (histogram :status responses)
-                         classification (classify-rate-limit
-                                         {:hist hist :total n :login? login?})]
-                   (when classification
-                     (rate-limit-finding
-                      (merge classification
-                             {:target target
-                              :endpoint path
-                              :method (-> method name str/upper-case)
-                              :total n
-                              :hist hist}))))))]
-        (vec (remove nil? results))))))
+   can be disabled with `:skip-rate-limit? true`. Authenticated routes use
+   the shared `:session-jar` injected by the runner; when no session is
+   available, those bursts emit an :info skip instead of a false 'no 429'."
+  [{:keys [rate-limit-requests skip-rate-limit?] :as config}]
+  (if skip-rate-limit?
+    (p/resolved
+     [(f/make-finding
+       {:category :static-review
+        :title "Rate-limit: probe skipped via :skip-rate-limit?"
+        :severity :info
+        :description "Rate-limit burst test was disabled by config. Re-run without :skip-rate-limit? to exercise sensitive endpoints."
+        :recommendation "Re-run the probe with rate limiting enabled when the target is non-production."})])
+    (let [n (max 10 (or rate-limit-requests default-rate-limit-requests))]
+      (p/let [batches (p/all
+                       (for [endpoint rate-limit-endpoints]
+                         (run-rate-limit-burst config endpoint n)))]
+        (vec (apply concat batches))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Error verbosity

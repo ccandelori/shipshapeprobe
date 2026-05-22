@@ -346,7 +346,8 @@
         :respond {:status 200 :body "[]"}}]
       (fn []
         (-> (sr/test-rate-limiting {:target "http://api.test"
-                                    :rate-limit-requests 10})
+                                    :rate-limit-requests 10
+                                    :session-jar (http/new-jar)})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
@@ -367,7 +368,8 @@
         :respond {:status 429 :body "slow down"}}]
       (fn []
         (-> (sr/test-rate-limiting {:target "http://api.test"
-                                    :rate-limit-requests 10})
+                                    :rate-limit-requests 10
+                                    :session-jar (http/new-jar)})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
@@ -386,7 +388,8 @@
           :respond {:status 200 :body "[]"}}]
         (fn []
           (-> (sr/test-rate-limiting {:target "http://api.test"
-                                      :rate-limit-requests 5})
+                                      :rate-limit-requests 5
+                                      :session-jar (http/new-jar)})
               (p/then (fn [_findings]
                         (is (pos? (count @seen-bodies))
                             "login was hit at least once")
@@ -395,6 +398,31 @@
                                            (str/includes? b "shipshapesec-probe")))
                                     @seen-bodies)
                             "login spam must use obvious junk credentials")
+                        (done)))
+              (p/catch (fail-on-reject done))))))))
+
+(deftest test-rate-limiting-skips-auth-burst-without-session
+  ;; Without :session-jar, the /api/documents burst would only stress
+  ;; authMiddleware and return all 401s, falsely flagging "no rate limit".
+  ;; The probe must skip with an :info finding instead.
+  (async done
+    (let [doc-hits (atom 0)]
+      (with-script
+        [{:match (fn [r] (str/includes? (:url r) "/api/auth/login"))
+          :respond {:status 429 :body "slow down"}}
+         {:match (fn [r] (str/includes? (:url r) "/api/documents"))
+          :respond (fn [_] (swap! doc-hits inc) {:status 401 :body "no"})}]
+        (fn []
+          (-> (sr/test-rate-limiting {:target "http://api.test"
+                                      :rate-limit-requests 10})
+              (p/then (fn [findings]
+                        (is (valid-findings? findings))
+                        (is (zero? @doc-hits)
+                            "/api/documents must not be bursted without a session")
+                        (let [skip (first (by-title-re findings #"burst skipped"))]
+                          (is (some? skip))
+                          (is (= :info (:severity skip)))
+                          (is (= "/api/documents" (:endpoint skip))))
                         (done)))
               (p/catch (fail-on-reject done))))))))
 
