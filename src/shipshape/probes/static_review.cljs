@@ -5,7 +5,11 @@
      - Content-Security-Policy header on /
      - Adjacent security headers (X-Frame-Options, X-Content-Type-Options,
        Strict-Transport-Security, Referrer-Policy, Permissions-Policy)
-     - Secrets exposure in the built web client bundle (web/dist/)
+     - Secrets/log scan across three sources:
+         1. server source — log calls that interpolate sensitive variable names
+         2. built client bundle — credential-shaped tokens in web/dist/
+         3. committed artifacts — secret-shaped tokens in baseline/coverage/
+            test-result files checked into the target repo
      - Rate limiting on sensitive endpoints (/api/auth/login, /api/documents)
      - Error verbosity (stack traces / SQL / paths leaked in 4xx bodies)
 
@@ -60,6 +64,10 @@
   ;; Each pattern is matched case-insensitively, line-by-line. The :label is
   ;; used in the finding title; :redact? truncates the matched token in the
   ;; evidence so the report itself doesn't become a secrets leak.
+  ;;
+  ;; The `process.env` reference pattern was removed in Fix 05: env reads
+  ;; are how config gets into the process, not a leak by themselves, and
+  ;; they buried real signal under hundreds of irrelevant hits.
   [{:label "Stripe-style secret key (sk-...)"
     :regex #"(?i)sk-[A-Za-z0-9]{32,}"
     :redact? true}
@@ -74,9 +82,6 @@
     :redact? false}
    {:label "password literal"
     :regex #"(?i)password\s*[:=]\s*['\"]"
-    :redact? false}
-   {:label "process.env reference"
-    :regex #"process\.env\."
     :redact? false}])
 
 (def ^:private secrets-file-exts
@@ -84,6 +89,44 @@
 
 (def ^:private secrets-skip-dirs
   #{"node_modules"})
+
+(def ^:private secrets-skip-files
+  ;; Files that document credentials by design (e.g. .env.example) but never
+  ;; carry real ones. Exact name match (no path); skipped across every scan.
+  #{".env.example"})
+
+(def ^:private server-source-exts
+  #{".ts" ".tsx" ".js" ".mjs" ".cjs"})
+
+(def ^:private server-source-skip-dirs
+  #{"node_modules" "dist" "build" ".next" "coverage"})
+
+(def ^:private artifact-exts
+  ;; Committed log + report formats most likely to contain captured
+  ;; credentials, query output, or secret-shaped tokens.
+  #{".log" ".txt" ".out" ".json" ".md"})
+
+(def ^:private artifact-skip-dirs
+  #{"node_modules" ".git" ".pnpm-store" "dist" "build" ".next"})
+
+(def ^:private artifact-include-globs
+  ;; Path substrings that anchor the artifact scan to areas where audit/
+  ;; baseline/test logs are committed. Keeps the scan focused on stuff that's
+  ;; actually checked in and out of the editor's working set.
+  #{"baselines/" "coverage/" "fixtures/" "test-results/" "logs/"})
+
+(def ^:private server-log-call-re
+  ;; Matches the call site of a logging API (Node console, common logger
+  ;; conventions, Express req.log). Used in tandem with sensitive-var-re.
+  #"(?i)\b(?:console|logger|log|req\.log|res\.log|fastify\.log|app\.log)\.(?:log|info|warn|error|debug|trace|fatal)\s*\(")
+
+(def ^:private sensitive-var-re
+  ;; Variable / property names whose interpolated values would be a secret
+  ;; if logged. The match is intentionally word-boundaried (\b) to suppress
+  ;; substring noise like "passwordless" or "nextPageToken". Bare `token`
+  ;; is included because it's a common shorthand in Ship's code; the cost
+  ;; is some manual triage on legitimate "token expired" log lines.
+  #"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|token|bearer|jwt|session[_-]?id|credentials?|client[_-]?secret|private[_-]?key|authorization)\b")
 
 (def ^:private hsts-min-seconds
   ;; 6 months as per the task spec.
@@ -174,7 +217,8 @@
 
 (defn- list-files-recursive
   "Returns a lazy seq of absolute paths under `dir` whose extensions are in
-   `exts`. Skips entries named in `skip-dirs` and any *.map file."
+   `exts`. Skips entries named in `skip-dirs`, any *.map file, and any file
+   whose basename is in `secrets-skip-files` (e.g., .env.example)."
   [dir exts skip-dirs]
   (when (file-exists? dir)
     (let [entries (try (fs/readdirSync dir #js {:withFileTypes true})
@@ -192,19 +236,40 @@
              (and (.isFile entry) (str/ends-with? name ".map"))
              []
 
+             (and (.isFile entry) (contains? secrets-skip-files name))
+             []
+
              (.isFile entry)
              (if (contains? exts (path/extname name)) [full] [])
 
              :else [])))
        entries))))
 
+(defn- artifact-path? [path-str]
+  (boolean (some #(str/includes? path-str %) artifact-include-globs)))
+
+(defn comment-line?
+  "True for lines that are pure source comments (line comment, block-comment
+   continuation, or block-comment open). Used to keep secret-shaped strings
+   that only appear in dev notes from generating noise."
+  [line]
+  (when (string? line)
+    (let [t (str/triml line)]
+      (boolean (or (str/starts-with? t "//")
+                   (str/starts-with? t "/*")
+                   (str/starts-with? t "*")
+                   (str/starts-with? t "#"))))))
+
 (defn scan-file-for-secrets
   "Pure-ish helper: given a file path and its contents string, returns a seq
    of {:file :line :pattern :match} maps for every secret-pattern hit.
-   Splits on \\n; the first matching pattern per line wins to avoid noise."
+   Splits on \\n; the first matching pattern per line wins to avoid noise.
+   Comment-only lines are skipped (Fix 05) — they document patterns rather
+   than carrying real credentials."
   [file-path contents]
   (let [lines (str/split-lines contents)]
     (->> (map-indexed vector lines)
+         (remove (fn [[_ line]] (comment-line? line)))
          (keep (fn [[idx line]]
                  (when-let [{:keys [label regex redact?]}
                             (some (fn [p] (when (re-find (:regex p) line) p))
@@ -217,6 +282,23 @@
                       :match (if redact?
                                (redact-token match)
                                (truncate match 80))})))))))
+
+(defn scan-file-for-log-leaks
+  "Scans a TS/JS source file for log calls that interpolate a sensitive
+   variable name. Returns a seq of {:file :line :call :variable} hits.
+   Comment lines are skipped so docstrings/examples don't trip the probe."
+  [file-path contents]
+  (let [lines (str/split-lines contents)]
+    (->> (map-indexed vector lines)
+         (remove (fn [[_ line]] (comment-line? line)))
+         (keep (fn [[idx line]]
+                 (when (and (re-find server-log-call-re line)
+                            (re-find sensitive-var-re line))
+                   (let [var-hit (re-find sensitive-var-re line)]
+                     {:file file-path
+                      :line (inc idx)
+                      :call (truncate (str/triml line) 160)
+                      :variable (if (vector? var-hit) (first var-hit) var-hit)})))))))
 
 ;; ---------------------------------------------------------------------------
 ;; CORS
@@ -526,6 +608,128 @@
        (mapv secret-finding (scan-dist-for-secrets dist-path))))))
 
 ;; ---------------------------------------------------------------------------
+;; Source server logging — flag log calls that interpolate sensitive vars.
+;; ---------------------------------------------------------------------------
+
+(defn- log-leak-finding [{:keys [file line call variable]}]
+  (f/make-finding
+   {:category :static-review
+    :title (str "Secret: log call references '" variable
+                "' at " file ":" line)
+    :severity :medium
+    :endpoint file
+    :description (str "A server-side log statement at " file ":" line
+                      " interpolates a value named '" variable "'. If the "
+                      "interpolated argument is the raw credential (rather "
+                      "than a metadata field like 'token_id' or a boolean "
+                      "'hasPassword?'), every log shipment now contains the "
+                      "secret. Audit the call manually.")
+    :repro [(str "Open " file)
+            (str "Jump to line " line)
+            "Inspect the interpolated value; confirm whether the raw credential is logged"]
+    :evidence {:file file
+               :line line
+               :call call
+               :variable variable}
+    :recommendation
+    "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."}))
+
+(defn- server-log-skipped-finding [src-path]
+  (f/make-finding
+   {:category :static-review
+    :title "Secret: server source not found; skipping log-leak scan"
+    :severity :info
+    :endpoint src-path
+    :description (str "Could not locate " src-path
+                      ". The log-leak scan walks the server source tree for "
+                      "log calls that interpolate sensitive variable names; "
+                      "without a checked-out copy of the target, the scan "
+                      "is silently skipped.")
+    :recommendation
+    "Re-run with --ship-dir pointing at a checkout of the target repo."}))
+
+(defn scan-source-for-log-leaks
+  "Walks `src-dir` for TS/JS files and returns a seq of log-leak hit maps."
+  [src-dir]
+  (mapcat (fn [file]
+            (let [contents (try (fs/readFileSync file "utf8")
+                                (catch :default _ ""))]
+              (scan-file-for-log-leaks file contents)))
+          (list-files-recursive src-dir server-source-exts server-source-skip-dirs)))
+
+(defn test-server-log-leak
+  "Walks `api/src/` (relative to `:ship-dir`) and flags log statements that
+   interpolate sensitive variable names. Emits a single :info finding when
+   the source directory is missing."
+  [{:keys [ship-dir]}]
+  (let [src-path (path/join (or ship-dir "../ship") "api" "src")]
+    (p/resolved
+     (if-not (file-exists? src-path)
+       [(server-log-skipped-finding src-path)]
+       (mapv log-leak-finding (scan-source-for-log-leaks src-path))))))
+
+;; ---------------------------------------------------------------------------
+;; Committed artifacts — flag secrets / log captures checked into the repo.
+;; ---------------------------------------------------------------------------
+
+(defn- artifact-secret-finding [{:keys [file line pattern match]}]
+  (f/make-finding
+   {:category :static-review
+    :title (str "Secret: " pattern " in committed artifact")
+    :severity :high
+    :endpoint file
+    :description (str "Pattern matched at " file ":" line
+                      ". The file is committed to the target repo, so the "
+                      "matched token is in every clone, fork, and any "
+                      "public mirror of the history.")
+    :repro [(str "Open " file)
+            (str "Jump to line " line)
+            "Confirm the matched token is a real credential, not test data"]
+    :evidence {:file file
+               :line line
+               :pattern pattern
+               :matched-token match}
+    :recommendation
+    "Re-issue any credential that has been committed (it must be considered compromised), then strip the value from history (git filter-repo or BFG)."}))
+
+(defn- artifact-skipped-finding [root]
+  (f/make-finding
+   {:category :static-review
+    :title "Secret: target repo not found; skipping committed-artifact scan"
+    :severity :info
+    :endpoint root
+    :description (str "Could not locate " root
+                      ". The committed-artifact scan walks the target repo "
+                      "for committed log/report files (baselines, coverage, "
+                      "test-results) and runs the secret-pattern set over "
+                      "them. Without a checkout, the scan is skipped.")
+    :recommendation
+    "Re-run with --ship-dir pointing at a checkout of the target repo."}))
+
+(defn scan-committed-artifacts
+  "Walks `root` for artifact-shaped files (`.log`, `.txt`, `.out`, `.json`,
+   `.md`) under known artifact directories (baselines/, coverage/, etc.) and
+   returns a seq of secret-hit maps."
+  [root]
+  (->> (list-files-recursive root artifact-exts artifact-skip-dirs)
+       (filter artifact-path?)
+       (mapcat (fn [file]
+                 (let [contents (try (fs/readFileSync file "utf8")
+                                     (catch :default _ ""))]
+                   (scan-file-for-secrets file contents))))))
+
+(defn test-committed-artifacts-secrets
+  "Walks the target repo for committed log/report artifacts and flags any
+   secret-pattern hits. Emits a single :info finding when the repo root is
+   missing."
+  [{:keys [ship-dir]}]
+  (let [root (or ship-dir "../ship")]
+    (p/resolved
+     (if-not (file-exists? root)
+       [(artifact-skipped-finding root)]
+       (mapv artifact-secret-finding (scan-committed-artifacts root))))))
+
+;; ---------------------------------------------------------------------------
 ;; Rate limiting
 ;; ---------------------------------------------------------------------------
 
@@ -769,8 +973,11 @@
           csp (safely "test-csp" #(test-csp config))
           headers (safely "test-security-headers" #(test-security-headers config))
           secrets (safely "test-secrets-exposure" #(test-secrets-exposure config))
+          log-leak (safely "test-server-log-leak" #(test-server-log-leak config))
+          artifacts (safely "test-committed-artifacts-secrets"
+                            #(test-committed-artifacts-secrets config))
           rate (safely "test-rate-limiting" #(test-rate-limiting config))
           errors (safely "test-error-verbosity" #(test-error-verbosity config))]
-    (->> (concat cors csp headers secrets rate errors)
+    (->> (concat cors csp headers secrets log-leak artifacts rate errors)
          (filter f/valid?)
          vec)))

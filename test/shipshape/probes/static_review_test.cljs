@@ -153,7 +153,8 @@
     (is (contains? patterns "Google API key (AIza...)"))
     (is (contains? patterns "api_key assignment"))
     (is (contains? patterns "password literal"))
-    (is (contains? patterns "process.env reference"))
+    (testing "process.env reads are not flagged (config reads, not secrets)"
+      (is (not (contains? patterns "process.env reference"))))
     (testing "stripe key is redacted, not echoed in full"
       (let [stripe (first (filter #(= (:pattern %)
                                       "Stripe-style secret key (sk-...)")
@@ -164,6 +165,48 @@
 (deftest scan-file-for-secrets-clean-file-quiet
   (let [contents "import React from 'react';\nexport const X = () => null;\n"
         hits (sr/scan-file-for-secrets "/tmp/clean.js" contents)]
+    (is (empty? hits))))
+
+(deftest scan-file-for-secrets-skips-comments
+  (testing "// and /* and * lines that document patterns do not fire"
+    (let [contents (str "// example: api_key = 'value'\n"
+                        "/* password = 'docs-only' */\n"
+                        " * password = 'jsdoc-only'\n"
+                        "const real_api_key = 'live'\n")
+          hits (sr/scan-file-for-secrets "/tmp/notes.js" contents)]
+      (is (= 1 (count hits)) "only the non-comment line matches")
+      (is (= 4 (:line (first hits))))
+      (is (= "api_key assignment" (:pattern (first hits)))))))
+
+(deftest comment-line?-handles-common-prefixes
+  (is (sr/comment-line? "// foo"))
+  (is (sr/comment-line? "  // indented"))
+  (is (sr/comment-line? "/* open"))
+  (is (sr/comment-line? " * jsdoc"))
+  (is (sr/comment-line? "# shell"))
+  (is (not (sr/comment-line? "const x = '// not a comment';")))
+  (is (not (sr/comment-line? nil)))
+  (is (not (sr/comment-line? ""))))
+
+(deftest scan-file-for-log-leaks-flags-sensitive-interpolation
+  (let [contents (str "console.log(`User ${user.email} logged in with password ${password}`)\n"
+                      "logger.info({ token })\n"
+                      "console.warn('safe log line without secrets')\n"
+                      "const password = 'hunter2'\n"
+                      "// console.log(`password: ${password}`)\n")
+        hits (sr/scan-file-for-log-leaks "/tmp/auth.ts" contents)]
+    (is (= 2 (count hits))
+        "two log calls reference sensitive vars; const+comment lines are skipped")
+    (let [vars (set (map :variable hits))]
+      (is (contains? vars "password"))
+      (is (contains? vars "token")))
+    (is (every? #(re-find #"console\.|logger\." (:call %)) hits))))
+
+(deftest scan-file-for-log-leaks-quiet-on-clean-source
+  (let [contents (str "export function safe(): void {\n"
+                      "  console.log('no secrets here')\n"
+                      "}\n")
+        hits (sr/scan-file-for-log-leaks "/tmp/clean.ts" contents)]
     (is (empty? hits))))
 
 (deftest classify-rate-limit-zero-on-login-is-high
@@ -336,6 +379,100 @@
                       (is (re-find #"skipping secrets-exposure scan" (:title f))))
                     (done)))
           (p/catch (fail-on-reject done))))))
+
+(deftest test-secrets-exposure-skips-env-example
+  (async done
+    (let [root (mktempdir "shipshape-sr-env-example-")
+          dist (path/join root "web" "dist")]
+      ;; .env.example documents credential SHAPES, not real credentials.
+      ;; The scan must not promote it to a finding even with secret-looking text.
+      (write (path/join dist ".env.example")
+             "STRIPE_KEY=sk-abcdef0123456789abcdef0123456789abcd\n")
+      (write (path/join dist "main.js") "const safe = 1;\n")
+      (-> (sr/test-secrets-exposure {:ship-dir root})
+          (p/then (fn [findings]
+                    (is (valid-findings? findings))
+                    (is (empty? findings)
+                        ".env.example must be skipped by the bundle scan")
+                    (done)))
+          (p/catch (fail-on-reject done))))))
+
+(deftest test-server-log-leak-flags-sensitive-interpolation
+  (async done
+    (let [root (mktempdir "shipshape-sr-log-leak-")
+          src (path/join root "api" "src")]
+      (write (path/join src "routes" "auth.ts")
+             "export function login() { console.log(`pw=${password}`) }\n")
+      (write (path/join src "safe.ts")
+             "console.log('startup')\n")
+      (-> (sr/test-server-log-leak {:ship-dir root})
+          (p/then (fn [findings]
+                    (is (valid-findings? findings))
+                    (is (= 1 (count findings)))
+                    (let [f (first findings)]
+                      (is (= :medium (:severity f)))
+                      (is (re-find #"^Secret: log call references 'password'"
+                                   (:title f)))
+                      (is (re-find #"auth\.ts" (:endpoint f))))
+                    (done)))
+          (p/catch (fail-on-reject done))))))
+
+(deftest test-server-log-leak-missing-src-info
+  (async done
+    (let [root (mktempdir "shipshape-sr-no-src-")]
+      (-> (sr/test-server-log-leak {:ship-dir root})
+          (p/then (fn [findings]
+                    (is (valid-findings? findings))
+                    (is (= 1 (count findings)))
+                    (let [f (first findings)]
+                      (is (= :info (:severity f)))
+                      (is (re-find #"server source not found" (:title f))))
+                    (done)))
+          (p/catch (fail-on-reject done))))))
+
+(deftest test-committed-artifacts-secrets-flags-log-files
+  (async done
+    (let [root (mktempdir "shipshape-sr-artifacts-")
+          baselines (path/join root "orientation" "baselines")
+          coverage (path/join root "api" "coverage")]
+      (write (path/join baselines "query.log")
+             "select * from users;\nleaked = sk-abcdef0123456789abcdef0123456789abcd\n")
+      (write (path/join coverage "report.json")
+             "{\"leaked\": \"sk-abcdef0123456789abcdef0123456789abcd\"}\n")
+      ;; A node_modules sibling with a planted secret must be skipped.
+      (write (path/join root "node_modules" "pkg" "junk.log")
+             "sk-abcdef0123456789abcdef0123456789abcd\n")
+      ;; A README outside any baselines/coverage path must be skipped.
+      (write (path/join root "README.md")
+             "api_key: top-level-doc\n")
+      (-> (sr/test-committed-artifacts-secrets {:ship-dir root})
+          (p/then (fn [findings]
+                    (is (valid-findings? findings))
+                    (is (pos? (count findings)))
+                    (is (every? #(re-find #"committed artifact" (:title %))
+                                findings))
+                    (is (every? #(= :high (:severity %)) findings))
+                    (let [paths (map :endpoint findings)]
+                      (is (some #(str/includes? % "baselines") paths))
+                      (is (some #(str/includes? % "coverage") paths))
+                      (is (not-any? #(str/includes? % "node_modules") paths)
+                          "node_modules must be skipped")
+                      (is (not-any? #(str/ends-with? % "README.md") paths)
+                          "files outside artifact globs must be skipped"))
+                    (done)))
+          (p/catch (fail-on-reject done))))))
+
+(deftest test-committed-artifacts-secrets-missing-root-info
+  (async done
+    (-> (sr/test-committed-artifacts-secrets {:ship-dir "/does/not/exist"})
+        (p/then (fn [findings]
+                  (is (valid-findings? findings))
+                  (is (= 1 (count findings)))
+                  (let [f (first findings)]
+                    (is (= :info (:severity f)))
+                    (is (re-find #"target repo not found" (:title f))))
+                  (done)))
+        (p/catch (fail-on-reject done)))))
 
 (deftest test-rate-limiting-no-429-on-login-is-high
   (async done
