@@ -1,8 +1,8 @@
 # shipshapesec Audit Report
 
-_Generated: 2026-05-21T21:52:17.805Z_
+_Generated: 2026-05-22T02:04:09.775Z_
 
-**Findings:** 40
+**Findings:** 38
 
 ## Severity Summary
 
@@ -10,18 +10,18 @@ _Generated: 2026-05-21T21:52:17.805Z_
 | --- | --- |
 | CRITICAL | 3 |
 | HIGH | 29 |
-| MEDIUM | 2 |
+| MEDIUM | 3 |
 | LOW | 1 |
-| INFO | 5 |
+| INFO | 2 |
 
 ## Audit Deliverable Metrics
 
 | Metric | Result |
 | --- | --- |
 | Security probe tool | Runnable: Yes |
-| Auth/session vulnerabilities | Admin route accessible to non-admin session (CRITICAL) |
-| WebSocket validation failures | Skipped test-malformed-frames (no session cookie) (INFO); Skipped test-oversized-frames (no session cookie) (INFO); Skipped test-unexpected-message-types (no session cookie) (INFO); Skipped test-non-existent-doc (no session cookie) (INFO) |
-| Input sanitization failures | Reflected XSS in /api/search/mentions via q (MEDIUM) |
+| Auth/session vulnerabilities | None |
+| WebSocket validation failures | Server crashed during oversized-frame progression (CRITICAL); Server closed connection with abnormal code on malformed frames (MEDIUM); Server closed abnormally on unexpected message types (MEDIUM); Non-existent document returns 403 on collaboration upgrade (INFO) |
+| Input sanitization failures | None |
 | High/Critical CVEs in dependencies | Count: 31 — Vulnerable dependency: protobufjs; Vulnerable dependency: path-to-regexp; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: picomatch; Vulnerable dependency: minimatch; Vulnerable dependency: fast-uri; Vulnerable dependency: minimatch; Vulnerable dependency: picomatch; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: fast-uri; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: path-to-regexp; Vulnerable dependency: svgo; Vulnerable dependency: minimatch; Vulnerable dependency: vite; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: minimatch; Vulnerable dependency: hono; Vulnerable dependency: minimatch; Vulnerable dependency: undici; Vulnerable dependency: rollup; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: lodash; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: minimatch; Vulnerable dependency: @hono/node-server |
 | CORS/CSP misconfiguration | Yes — Header: Permissions-Policy missing (LOW); CSP: no report-uri or report-to directive (INFO) |
 | Secrets exposure risk | No |
@@ -29,100 +29,95 @@ _Generated: 2026-05-21T21:52:17.805Z_
 | Verbose error leakage | No |
 
 ## Findings
-## Auth & Session
-
-### Admin route accessible to non-admin session
-
-**Severity:** CRITICAL | **Category:** auth
-
-**Endpoint:** `/api/admin/users`
-
-**Description:** GET /api/admin/users returned HTTP 200 for a session that should not have super-admin rights.
-
-**Reproduction:**
-
-1. Login as a non-super-admin
-2. curl -b cookies.txt http://localhost:3000/api/admin/users
-3. Observe 200 response with admin payload
-
-**Evidence:**
-
-```
-{:status 200, :body-preview "{\"success\":true,\"data\":{\"users\":[{\"id\":\"85e62d19-93d4-4661-b88e-30fb8d82e70b\",\"email\":\"alice.chen@ship.local\",\"name\":\"Alice Chen\",\"isSuperAdmin\":false,\"createdAt\":\"2026-05-19T20:14:41.533Z\",\"workspace..."}
-```
-
-**Recommendation:** Gate /api/admin/* behind an is_super_admin guard in addition to authMiddleware.
-
 ## WebSocket
 
-### Skipped test-malformed-frames (no session cookie)
+### Server crashed during oversized-frame progression
 
-**Severity:** INFO | **Category:** websocket
-
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
-
-**Description:** Cannot run test-malformed-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.
-
-**Recommendation:** Re-run after running the auth probe to obtain a session cookie.
-
----
-
-### Skipped test-oversized-frames (no session cookie)
-
-**Severity:** INFO | **Category:** websocket
+**Severity:** CRITICAL | **Category:** websocket
 
 **Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
 
-**Description:** Cannot run test-oversized-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.
-
-**Recommendation:** Re-run after running the auth probe to obtain a session cookie.
-
----
-
-### Skipped test-unexpected-message-types (no session cookie)
-
-**Severity:** INFO | **Category:** websocket
-
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
-
-**Description:** Cannot run test-unexpected-message-types without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.
-
-**Recommendation:** Re-run after running the auth probe to obtain a session cookie.
-
----
-
-### Skipped test-non-existent-doc (no session cookie)
-
-**Severity:** INFO | **Category:** websocket
-
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
-
-**Description:** Cannot run test-non-existent-doc without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.
-
-**Recommendation:** Re-run after running the auth probe to obtain a session cookie.
-
-## Input Sanitization
-
-### Reflected XSS in /api/search/mentions via q
-
-**Severity:** MEDIUM | **Category:** input
-
-**Endpoint:** `/api/search/mentions`
-
-**Description:** Payload "<img src=x onerror=alert(1)>" supplied via the q query parameter was returned un-encoded in the response body of /api/search/mentions.
+**Description:** Connection closed with code 1006 while sending frames up to nil bytes.
 
 **Reproduction:**
 
-1. curl '/api/search/mentions' with q=<img src=x onerror=alert(1)>
-2. Inspect response body; payload appears verbatim
+1. Open authenticated WS
+2. Send binary frames at 1KB, 100KB, 1MB, 10MB
+3. Observe abnormal close
 
 **Evidence:**
 
 ```
-{:payload "<img src=x onerror=alert(1)>", :param :q, :status 200, :body-excerpt "{\"people\":[],\"documents\":[{\"id\":\"cb92ddc8-eb43-44a0-a243-be3831b54562\",\"title\":\"<img src=x onerror=alert(1)><script>alert(2)</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\"},{\"id\":\"11defc34-..."}
+{:sizes-sent [], :close-code 1006}
 ```
 
-**Recommendation:** Encode user-controlled values in error and search responses; never reflect raw input into HTML or JSON-embedded HTML.
+**Recommendation:** Enforce maxPayload on the WebSocket server and reject with code 1009 before processing.
+
+---
+
+### Server closed connection with abnormal code on malformed frames
+
+**Severity:** MEDIUM | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+
+**Description:** Sent random bytes, a JSON text frame, and an empty frame. Server closed with code 1006.
+
+**Reproduction:**
+
+1. Open authenticated WS to /collaboration/<type>:<uuid>
+2. Send 64 random bytes as a binary frame
+3. Send a JSON-text frame
+4. Send an empty frame
+
+**Evidence:**
+
+```
+{:close-code 1006, :close-reason "", :sent []}
+```
+
+**Recommendation:** Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.
+
+---
+
+### Server closed abnormally on unexpected message types
+
+**Severity:** MEDIUM | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+
+**Description:** Sent a JSON text frame and a 256-byte binary frame (used in place of a non-spec ping). Server closed with code 1006.
+
+**Reproduction:**
+
+1. Send a text frame to a binary-expecting channel
+2. Send a 256-byte binary frame
+
+**Evidence:**
+
+```
+{:close-code 1006, :sent []}
+```
+
+**Recommendation:** Ignore unsupported frame types or close cleanly with 1003.
+
+---
+
+### Non-existent document returns 403 on collaboration upgrade
+
+**Severity:** INFO | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+
+**Description:** Server returned HTTP 403 for a doc UUID that doesn't exist. This is acceptable behavior.
+
+**Evidence:**
+
+```
+{:http-status 403}
+```
+
+**Recommendation:** No action required.
 
 ## Dependencies
 
@@ -134,7 +129,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "fast-xml-parser"
 
@@ -156,7 +151,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "protobufjs"
 
@@ -178,7 +173,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "protobufjs"
 
@@ -200,7 +195,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "path-to-regexp"
 
@@ -222,7 +217,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "picomatch"
 
@@ -244,7 +239,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -266,7 +261,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "fast-uri"
 
@@ -288,7 +283,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -310,7 +305,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "picomatch"
 
@@ -332,7 +327,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "protobufjs"
 
@@ -354,7 +349,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "undici"
 
@@ -376,7 +371,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "fast-uri"
 
@@ -398,7 +393,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "fast-xml-parser"
 
@@ -420,7 +415,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "path-to-regexp"
 
@@ -442,7 +437,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "svgo"
 
@@ -464,7 +459,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -486,7 +481,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "vite"
 
@@ -508,7 +503,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "flatted"
 
@@ -530,7 +525,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "protobufjs"
 
@@ -552,7 +547,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -574,7 +569,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "hono"
 
@@ -596,7 +591,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -618,7 +613,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "undici"
 
@@ -640,7 +635,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "rollup"
 
@@ -662,7 +657,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "protobufjs"
 
@@ -684,7 +679,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "undici"
 
@@ -706,7 +701,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "flatted"
 
@@ -728,7 +723,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "lodash"
 
@@ -750,7 +745,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "fast-xml-parser"
 
@@ -772,7 +767,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "minimatch"
 
@@ -794,7 +789,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 
 **Reproduction:**
 
-1. cd /Users/sheep/Desktop/Gauntlet/ship
+1. cd ../ship
 2. pnpm audit --json
 3. Look for entries under "@hono/node-server"
 
@@ -824,7 +819,7 @@ _Generated: 2026-05-21T21:52:17.805Z_
 **Evidence:**
 
 ```
-{:endpoint "/api/documents", :method "GET", :total 100, :count-429 0, :status-histogram {401 100}, :credentials "junk: shipshapesec-probe@example.invalid"}
+{:endpoint "/api/documents", :method "GET", :total 100, :count-429 0, :status-histogram {200 100}, :credentials "shared admin session"}
 ```
 
 **Recommendation:** Apply an IP- and account-scoped rate limiter (e.g. express-rate-limit) with stricter caps on auth endpoints. Reject excess requests with 429 plus Retry-After.

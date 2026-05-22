@@ -1,75 +1,16 @@
 {
-  "generated-at": "2026-05-21T21:52:17.804Z",
-  "findings-count": 40,
+  "generated-at": "2026-05-22T02:04:09.774Z",
+  "findings-count": 38,
   "severity-summary": {
-    "info": 5,
+    "info": 2,
     "low": 1,
-    "medium": 2,
+    "medium": 3,
     "high": 29,
     "critical": 3
   },
   "max-severity": "critical",
   "exit-code": 4,
   "findings": [
-    {
-      "id": "F-mpg10mhf-1",
-      "category": "websocket",
-      "title": "Skipped test-malformed-frames (no session cookie)",
-      "severity": "info",
-      "description": "Cannot run test-malformed-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
-      "timestamp": "2026-05-21T21:52:16.083Z",
-      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
-      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
-    },
-    {
-      "id": "F-mpg10mhf-2",
-      "category": "websocket",
-      "title": "Skipped test-oversized-frames (no session cookie)",
-      "severity": "info",
-      "description": "Cannot run test-oversized-frames without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
-      "timestamp": "2026-05-21T21:52:16.083Z",
-      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
-      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
-    },
-    {
-      "id": "F-mpg10mhg-3",
-      "category": "websocket",
-      "title": "Skipped test-unexpected-message-types (no session cookie)",
-      "severity": "info",
-      "description": "Cannot run test-unexpected-message-types without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
-      "timestamp": "2026-05-21T21:52:16.084Z",
-      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
-      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
-    },
-    {
-      "id": "F-mpg10mhg-4",
-      "category": "websocket",
-      "title": "Skipped test-non-existent-doc (no session cookie)",
-      "severity": "info",
-      "description": "Cannot run test-non-existent-doc without an authenticated session. Bootstrap via the auth probe or provide :session-cookie in config.",
-      "timestamp": "2026-05-21T21:52:16.084Z",
-      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000",
-      "recommendation": "Re-run after running the auth probe to obtain a session cookie."
-    },
-    {
-      "description": "GET /api/admin/users returned HTTP 200 for a session that should not have super-admin rights.",
-      "category": "auth",
-      "repro": [
-        "Login as a non-super-admin",
-        "curl -b cookies.txt http://localhost:3000/api/admin/users",
-        "Observe 200 response with admin payload"
-      ],
-      "evidence": {
-        "status": 200,
-        "body-preview": "{\"success\":true,\"data\":{\"users\":[{\"id\":\"85e62d19-93d4-4661-b88e-30fb8d82e70b\",\"email\":\"alice.chen@ship.local\",\"name\":\"Alice Chen\",\"isSuperAdmin\":false,\"createdAt\":\"2026-05-19T20:14:41.533Z\",\"workspace..."
-      },
-      "title": "Admin route accessible to non-admin session",
-      "recommendation": "Gate /api/admin/* behind an is_super_admin guard in addition to authMiddleware.",
-      "id": "F-mpg10mlx-8",
-      "severity": "critical",
-      "timestamp": "2026-05-21T21:52:16.245Z",
-      "endpoint": "/api/admin/users"
-    },
     {
       "description": "Without a reporting endpoint, CSP violations are invisible. Add report-uri (legacy) or report-to so policy regressions surface.",
       "category": "static-review",
@@ -84,9 +25,9 @@
       },
       "title": "CSP: no report-uri or report-to directive",
       "recommendation": "Serve a strict default-src 'self' policy, replace 'unsafe-inline' with nonces or hashes, drop 'unsafe-eval', and attach a report-uri or report-to endpoint so violations are observable.",
-      "id": "F-mpg10mhl-5",
+      "id": "F-mpga0jc8-1",
       "severity": "info",
-      "timestamp": "2026-05-21T21:52:16.089Z",
+      "timestamp": "2026-05-22T02:04:08.552Z",
       "endpoint": "/"
     },
     {
@@ -101,9 +42,9 @@
       },
       "title": "Header: Permissions-Policy missing",
       "recommendation": "Set this header on every HTML response from the API and the static host.",
-      "id": "F-mpg10mhm-6",
+      "id": "F-mpga0jcd-2",
       "severity": "low",
-      "timestamp": "2026-05-21T21:52:16.090Z",
+      "timestamp": "2026-05-22T02:04:08.557Z",
       "endpoint": "/"
     },
     {
@@ -119,42 +60,93 @@
         "total": 100,
         "count-429": 0,
         "status-histogram": {
-          "401": 100
+          "200": 100
         },
-        "credentials": "junk: shipshapesec-probe@example.invalid"
+        "credentials": "shared admin session"
       },
       "title": "Rate-limit: no HTTP 429 from sensitive endpoint under burst load",
       "recommendation": "Apply an IP- and account-scoped rate limiter (e.g. express-rate-limit) with stricter caps on auth endpoints. Reject excess requests with 429 plus Retry-After.",
-      "id": "F-mpg10mlf-7",
+      "id": "F-mpga0jkc-4",
       "severity": "medium",
-      "timestamp": "2026-05-21T21:52:16.227Z",
+      "timestamp": "2026-05-22T02:04:08.844Z",
       "endpoint": "/api/documents"
     },
     {
-      "description": "Payload \"<img src=x onerror=alert(1)>\" supplied via the q query parameter was returned un-encoded in the response body of /api/search/mentions.",
-      "category": "input",
+      "description": "Sent random bytes, a JSON text frame, and an empty frame. Server closed with code 1006.",
+      "category": "websocket",
       "repro": [
-        "curl '/api/search/mentions' with q=<img src=x onerror=alert(1)>",
-        "Inspect response body; payload appears verbatim"
+        "Open authenticated WS to /collaboration/<type>:<uuid>",
+        "Send 64 random bytes as a binary frame",
+        "Send a JSON-text frame",
+        "Send an empty frame"
       ],
       "evidence": {
-        "payload": "<img src=x onerror=alert(1)>",
-        "param": "q",
-        "status": 200,
-        "body-excerpt": "{\"people\":[],\"documents\":[{\"id\":\"cb92ddc8-eb43-44a0-a243-be3831b54562\",\"title\":\"<img src=x onerror=alert(1)><script>alert(2)</script>\",\"document_type\":\"wiki\",\"visibility\":\"workspace\"},{\"id\":\"11defc34-..."
+        "close-code": 1006,
+        "close-reason": "",
+        "sent": []
       },
-      "title": "Reflected XSS in /api/search/mentions via q",
-      "recommendation": "Encode user-controlled values in error and search responses; never reflect raw input into HTML or JSON-embedded HTML.",
-      "id": "F-mpg10mm8-9",
+      "title": "Server closed connection with abnormal code on malformed frames",
+      "recommendation": "Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.",
+      "id": "F-mpga0jeb-3",
       "severity": "medium",
-      "timestamp": "2026-05-21T21:52:16.256Z",
-      "endpoint": "/api/search/mentions"
+      "timestamp": "2026-05-22T02:04:08.627Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "description": "Connection closed with code 1006 while sending frames up to nil bytes.",
+      "category": "websocket",
+      "repro": [
+        "Open authenticated WS",
+        "Send binary frames at 1KB, 100KB, 1MB, 10MB",
+        "Observe abnormal close"
+      ],
+      "evidence": {
+        "sizes-sent": [],
+        "close-code": 1006
+      },
+      "title": "Server crashed during oversized-frame progression",
+      "recommendation": "Enforce maxPayload on the WebSocket server and reject with code 1009 before processing.",
+      "id": "F-mpga0jkl-5",
+      "severity": "critical",
+      "timestamp": "2026-05-22T02:04:08.853Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "description": "Sent a JSON text frame and a 256-byte binary frame (used in place of a non-spec ping). Server closed with code 1006.",
+      "category": "websocket",
+      "repro": [
+        "Send a text frame to a binary-expecting channel",
+        "Send a 256-byte binary frame"
+      ],
+      "evidence": {
+        "close-code": 1006,
+        "sent": []
+      },
+      "title": "Server closed abnormally on unexpected message types",
+      "recommendation": "Ignore unsupported frame types or close cleanly with 1003.",
+      "id": "F-mpga0jkp-6",
+      "severity": "medium",
+      "timestamp": "2026-05-22T02:04:08.857Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "description": "Server returned HTTP 403 for a doc UUID that doesn't exist. This is acceptable behavior.",
+      "category": "websocket",
+      "evidence": {
+        "http-status": 403
+      },
+      "title": "Non-existent document returns 403 on collaboration upgrade",
+      "recommendation": "No action required.",
+      "id": "F-mpga0jkr-7",
+      "severity": "info",
+      "timestamp": "2026-05-22T02:04:08.859Z",
+      "endpoint": "ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-75px-5xx7-5xc7). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"protobufjs\""
       ],
@@ -173,15 +165,15 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpg10nna-10",
+      "id": "F-mpga0k4a-8",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.590Z"
+      "timestamp": "2026-05-22T02:04:09.562Z"
     },
     {
       "description": "Vulnerable dependency path-to-regexp <0.1.13 (advisory: GHSA-37ch-88jc-xwx2). Fix available: path-to-regexp@>=0.1.13. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"path-to-regexp\""
       ],
@@ -200,15 +192,15 @@
       },
       "title": "Vulnerable dependency: path-to-regexp",
       "recommendation": "Upgrade path-to-regexp to >=0.1.13 or later.",
-      "id": "F-mpg10nni-11",
+      "id": "F-mpga0k4i-9",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.599Z"
+      "timestamp": "2026-05-22T02:04:09.570Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.5 (advisory: GHSA-m7jm-9gc2-mpf2). Fix available: fast-xml-parser@>=5.3.5. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"fast-xml-parser\""
       ],
@@ -227,15 +219,15 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.3.5 or later.",
-      "id": "F-mpg10nnt-12",
+      "id": "F-mpga0k4q-10",
       "severity": "critical",
-      "timestamp": "2026-05-21T21:52:17.609Z"
+      "timestamp": "2026-05-22T02:04:09.578Z"
     },
     {
       "description": "Vulnerable dependency picomatch >=4.0.0 <4.0.4 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=4.0.4. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"picomatch\""
       ],
@@ -254,15 +246,15 @@
       },
       "title": "Vulnerable dependency: picomatch",
       "recommendation": "Upgrade picomatch to >=4.0.4 or later.",
-      "id": "F-mpg10no0-13",
+      "id": "F-mpga0k4y-11",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.616Z"
+      "timestamp": "2026-05-22T02:04:09.586Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -281,15 +273,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
-      "id": "F-mpg10no8-14",
+      "id": "F-mpga0k55-12",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.624Z"
+      "timestamp": "2026-05-22T02:04:09.593Z"
     },
     {
       "description": "Vulnerable dependency fast-uri <=3.1.0 (advisory: GHSA-q3j6-qgpj-74h6). Fix available: fast-uri@>=3.1.1. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"fast-uri\""
       ],
@@ -308,15 +300,15 @@
       },
       "title": "Vulnerable dependency: fast-uri",
       "recommendation": "Upgrade fast-uri to >=3.1.1 or later.",
-      "id": "F-mpg10noe-15",
+      "id": "F-mpga0k5c-13",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.630Z"
+      "timestamp": "2026-05-22T02:04:09.600Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.7 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=5.1.7. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -335,15 +327,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.7 or later.",
-      "id": "F-mpg10nom-16",
+      "id": "F-mpga0k5k-14",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.638Z"
+      "timestamp": "2026-05-22T02:04:09.608Z"
     },
     {
       "description": "Vulnerable dependency picomatch <2.3.2 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@>=2.3.2. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"picomatch\""
       ],
@@ -362,15 +354,15 @@
       },
       "title": "Vulnerable dependency: picomatch",
       "recommendation": "Upgrade picomatch to >=2.3.2 or later.",
-      "id": "F-mpg10not-17",
+      "id": "F-mpga0k5r-15",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.645Z"
+      "timestamp": "2026-05-22T02:04:09.615Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-685m-2w69-288q). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"protobufjs\""
       ],
@@ -389,15 +381,15 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpg10np0-18",
+      "id": "F-mpga0k60-16",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.652Z"
+      "timestamp": "2026-05-22T02:04:09.624Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-v9p9-hfj2-hcw8). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"undici\""
       ],
@@ -416,15 +408,15 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpg10np7-19",
+      "id": "F-mpga0k67-17",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.659Z"
+      "timestamp": "2026-05-22T02:04:09.631Z"
     },
     {
       "description": "Vulnerable dependency fast-uri <=3.1.1 (advisory: GHSA-v39h-62p7-jpjc). Fix available: fast-uri@>=3.1.2. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"fast-uri\""
       ],
@@ -443,15 +435,15 @@
       },
       "title": "Vulnerable dependency: fast-uri",
       "recommendation": "Upgrade fast-uri to >=3.1.2 or later.",
-      "id": "F-mpg10npe-20",
+      "id": "F-mpga0k6d-18",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.666Z"
+      "timestamp": "2026-05-22T02:04:09.637Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.5.6 (advisory: GHSA-8gc5-j5rx-235r). Fix available: fast-xml-parser@>=5.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"fast-xml-parser\""
       ],
@@ -470,15 +462,15 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.5.6 or later.",
-      "id": "F-mpg10npl-21",
+      "id": "F-mpga0k6k-19",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.673Z"
+      "timestamp": "2026-05-22T02:04:09.644Z"
     },
     {
       "description": "Vulnerable dependency path-to-regexp >=8.0.0 <8.4.0 (advisory: GHSA-j3q9-mxjg-w52f). Fix available: path-to-regexp@>=8.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"path-to-regexp\""
       ],
@@ -497,15 +489,15 @@
       },
       "title": "Vulnerable dependency: path-to-regexp",
       "recommendation": "Upgrade path-to-regexp to >=8.4.0 or later.",
-      "id": "F-mpg10nps-22",
+      "id": "F-mpga0k6r-20",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.680Z"
+      "timestamp": "2026-05-22T02:04:09.651Z"
     },
     {
       "description": "Vulnerable dependency svgo >=3.0.0 <3.3.3 (advisory: GHSA-xpqw-6gx7-v673). Fix available: svgo@>=3.3.3. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"svgo\""
       ],
@@ -524,15 +516,15 @@
       },
       "title": "Vulnerable dependency: svgo",
       "recommendation": "Upgrade svgo to >=3.3.3 or later.",
-      "id": "F-mpg10npz-23",
+      "id": "F-mpga0k6y-21",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.687Z"
+      "timestamp": "2026-05-22T02:04:09.658Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.6 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@>=9.0.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -551,15 +543,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.6 or later.",
-      "id": "F-mpg10nq5-24",
+      "id": "F-mpga0k75-22",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.694Z"
+      "timestamp": "2026-05-22T02:04:09.665Z"
     },
     {
       "description": "Vulnerable dependency vite >=6.0.0 <=6.4.1 (advisory: GHSA-p9ff-h696-f583). Fix available: vite@>=6.4.2. Affected features: frontend.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"vite\""
       ],
@@ -580,15 +572,15 @@
       },
       "title": "Vulnerable dependency: vite",
       "recommendation": "Upgrade vite to >=6.4.2 or later.",
-      "id": "F-mpg10nqc-25",
+      "id": "F-mpga0k7c-23",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.700Z"
+      "timestamp": "2026-05-22T02:04:09.672Z"
     },
     {
       "description": "Vulnerable dependency flatted <3.4.0 (advisory: GHSA-25h7-pfq9-p65f). Fix available: flatted@>=3.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"flatted\""
       ],
@@ -607,15 +599,15 @@
       },
       "title": "Vulnerable dependency: flatted",
       "recommendation": "Upgrade flatted to >=3.4.0 or later.",
-      "id": "F-mpg10nqk-26",
+      "id": "F-mpga0k7j-24",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.708Z"
+      "timestamp": "2026-05-22T02:04:09.679Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-66ff-xgx4-vchm). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"protobufjs\""
       ],
@@ -634,15 +626,15 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpg10nqr-27",
+      "id": "F-mpga0k7q-25",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.715Z"
+      "timestamp": "2026-05-22T02:04:09.686Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=5.0.0 <5.1.8 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -661,15 +653,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=5.1.8 or later.",
-      "id": "F-mpg10nqy-28",
+      "id": "F-mpga0k7y-26",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.722Z"
+      "timestamp": "2026-05-22T02:04:09.694Z"
     },
     {
       "description": "Vulnerable dependency hono <4.12.4 (advisory: GHSA-q5qw-h33p-qvwr). Fix available: hono@>=4.12.4. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"hono\""
       ],
@@ -688,15 +680,15 @@
       },
       "title": "Vulnerable dependency: hono",
       "recommendation": "Upgrade hono to >=4.12.4 or later.",
-      "id": "F-mpg10nr5-29",
+      "id": "F-mpga0k84-27",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.729Z"
+      "timestamp": "2026-05-22T02:04:09.700Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -715,15 +707,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
-      "id": "F-mpg10nrc-30",
+      "id": "F-mpga0k8b-28",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.736Z"
+      "timestamp": "2026-05-22T02:04:09.707Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-vrm6-8vpv-qv8q). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"undici\""
       ],
@@ -742,15 +734,15 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpg10nrj-31",
+      "id": "F-mpga0k8i-29",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.743Z"
+      "timestamp": "2026-05-22T02:04:09.714Z"
     },
     {
       "description": "Vulnerable dependency rollup >=4.0.0 <4.59.0 (advisory: GHSA-mw96-cpmx-2vgc). Fix available: rollup@>=4.59.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"rollup\""
       ],
@@ -769,15 +761,15 @@
       },
       "title": "Vulnerable dependency: rollup",
       "recommendation": "Upgrade rollup to >=4.59.0 or later.",
-      "id": "F-mpg10nrp-32",
+      "id": "F-mpga0k8o-30",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.749Z"
+      "timestamp": "2026-05-22T02:04:09.720Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <=7.5.5 (advisory: GHSA-jvwf-75h9-cwgg). Fix available: protobufjs@>=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"protobufjs\""
       ],
@@ -796,15 +788,15 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.6 or later.",
-      "id": "F-mpg10nrw-33",
+      "id": "F-mpga0k8v-31",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.756Z"
+      "timestamp": "2026-05-22T02:04:09.727Z"
     },
     {
       "description": "Vulnerable dependency undici >=7.0.0 <7.24.0 (advisory: GHSA-f269-vfmq-vjvj). Fix available: undici@>=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"undici\""
       ],
@@ -823,15 +815,15 @@
       },
       "title": "Vulnerable dependency: undici",
       "recommendation": "Upgrade undici to >=7.24.0 or later.",
-      "id": "F-mpg10ns3-34",
+      "id": "F-mpga0k92-32",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.763Z"
+      "timestamp": "2026-05-22T02:04:09.734Z"
     },
     {
       "description": "Vulnerable dependency flatted <=3.4.1 (advisory: GHSA-rf6f-7fwh-wjgh). Fix available: flatted@>=3.4.2. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"flatted\""
       ],
@@ -850,15 +842,15 @@
       },
       "title": "Vulnerable dependency: flatted",
       "recommendation": "Upgrade flatted to >=3.4.2 or later.",
-      "id": "F-mpg10ns9-35",
+      "id": "F-mpga0k99-33",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.769Z"
+      "timestamp": "2026-05-22T02:04:09.741Z"
     },
     {
       "description": "Vulnerable dependency protobufjs <7.5.5 (advisory: GHSA-xq3m-2v4x-88gg). Fix available: protobufjs@>=7.5.5. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"protobufjs\""
       ],
@@ -877,15 +869,15 @@
       },
       "title": "Vulnerable dependency: protobufjs",
       "recommendation": "Upgrade protobufjs to >=7.5.5 or later.",
-      "id": "F-mpg10nsg-36",
+      "id": "F-mpga0k9f-34",
       "severity": "critical",
-      "timestamp": "2026-05-21T21:52:17.776Z"
+      "timestamp": "2026-05-22T02:04:09.747Z"
     },
     {
       "description": "Vulnerable dependency lodash >=4.0.0 <=4.17.23 (advisory: GHSA-r5fr-rjxr-66jc). Fix available: lodash@>=4.18.0. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"lodash\""
       ],
@@ -904,15 +896,15 @@
       },
       "title": "Vulnerable dependency: lodash",
       "recommendation": "Upgrade lodash to >=4.18.0 or later.",
-      "id": "F-mpg10nsm-37",
+      "id": "F-mpga0k9m-35",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.782Z"
+      "timestamp": "2026-05-22T02:04:09.754Z"
     },
     {
       "description": "Vulnerable dependency fast-xml-parser >=5.0.0 <5.3.6 (advisory: GHSA-jmr7-xgp7-cmfj). Fix available: fast-xml-parser@>=5.3.6. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"fast-xml-parser\""
       ],
@@ -931,15 +923,15 @@
       },
       "title": "Vulnerable dependency: fast-xml-parser",
       "recommendation": "Upgrade fast-xml-parser to >=5.3.6 or later.",
-      "id": "F-mpg10nst-38",
+      "id": "F-mpga0k9t-36",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.789Z"
+      "timestamp": "2026-05-22T02:04:09.761Z"
     },
     {
       "description": "Vulnerable dependency minimatch >=9.0.0 <9.0.7 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@>=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"minimatch\""
       ],
@@ -958,15 +950,15 @@
       },
       "title": "Vulnerable dependency: minimatch",
       "recommendation": "Upgrade minimatch to >=9.0.7 or later.",
-      "id": "F-mpg10nt0-39",
+      "id": "F-mpga0k9z-37",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.796Z"
+      "timestamp": "2026-05-22T02:04:09.767Z"
     },
     {
       "description": "Vulnerable dependency @hono/node-server <1.19.10 (advisory: GHSA-wc8c-qw6v-h7f6). Fix available: @hono/node-server@>=1.19.10. Affected features: not detected in api/, web/, or shared/ source trees.",
       "category": "deps",
       "repro": [
-        "cd /Users/sheep/Desktop/Gauntlet/ship",
+        "cd ../ship",
         "pnpm audit --json",
         "Look for entries under \"@hono/node-server\""
       ],
@@ -985,9 +977,9 @@
       },
       "title": "Vulnerable dependency: @hono/node-server",
       "recommendation": "Upgrade @hono/node-server to >=1.19.10 or later.",
-      "id": "F-mpg10nt7-40",
+      "id": "F-mpga0ka6-38",
       "severity": "high",
-      "timestamp": "2026-05-21T21:52:17.803Z"
+      "timestamp": "2026-05-22T02:04:09.774Z"
     }
   ]
 }

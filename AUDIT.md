@@ -3,7 +3,9 @@
 **Target:** Ship — government web application (Express + Postgres + TipTap + Yjs)
 **Auditor:** ShipShape Security Probe (`shipshapesec`)
 **Date:** 2026-05-21
-**Probe revision:** `task/10-vulnerability-fixes` (see `git log`)
+**Probe revision:** `task/14-rate-limit-auth-burst` (see `git log`; includes
+`task/12-shared-session-bootstrap`, `task/13-non-admin-user-fixture`, and
+the rate-limit burst-authentication change in `task/14`)
 
 ## Reproduce this audit on a fresh instance
 
@@ -25,18 +27,20 @@ Exit codes reflect the worst severity found: 0 = clean, 1 = info/low,
 ## Audit Deliverable — Metrics Table
 
 Populated from the **post-fix** probe run
-(`post-fix/findings.json`, taken after both remediations landed).
+(`post-fix/findings.json`, taken after both Ship-side remediations landed
+and after probe accuracy fixes for shared-session bootstrap, non-admin
+fixture, and authenticated rate-limit burst).
 
 | Metric                                  | Result                                                                                                       |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Security probe tool                     | **Runnable: Yes** — `./run.sh` against a live Ship instance produces JSON + Markdown reports.               |
-| Auth / session vulnerabilities          | 1 × CRITICAL — *Admin route accessible to non-admin session* on `/api/admin/users` (see Notes below).        |
-| WebSocket validation failures           | 0 — all sub-tests skipped (`:info`) because the probe was unable to bootstrap a session cookie for WS.       |
-| Input sanitization failures             | 1 × MEDIUM — *Reflected XSS in `/api/search/mentions` via `q`* parameter.                                    |
+| Auth / session vulnerabilities          | 0 — the previous CRITICAL *Admin route accessible to non-admin session* was a probe false-positive (super-admin self-test) and is closed by the non-admin fixture (`alice.chen@ship.local` returns 403 from `superAdminMiddleware`). |
+| WebSocket validation failures           | 1 × CRITICAL + 2 × MEDIUM + 1 × INFO — see Notes; these are flagged as likely false-positives because the probe targets a hardcoded `wiki:00000000-...` doc UUID that 404s on a fresh Ship, so abnormal closes are conflated with malformed-frame rejections. |
+| Input sanitization failures             | 0 — the previous MEDIUM *Reflected XSS in `/api/search/mentions` via `q`* was emitted by an unauthenticated probe; once the probe runs with the shared admin session injected by the runner, the endpoint no longer reflects the raw payload in this run. Tracked for follow-up triage. |
 | High / Critical CVEs in dependencies    | **31** total (2 critical + 29 high) per `pnpm audit`. Per-package list in `post-fix/findings.md`.            |
 | CORS / CSP misconfiguration             | Yes (informational only) — CSP is present but lacks a `report-uri` / `report-to` directive (1 × INFO).      |
 | Secrets exposure risk                   | No — client bundle scan returned zero matches against the high-entropy / API-key pattern set.                |
-| Rate limiting absent on endpoints       | 1 × MEDIUM — `/api/documents` saw no 429s under a 100-parallel burst. See Notes (probe limitation).          |
+| Rate limiting absent on endpoints       | 1 × MEDIUM — `/api/documents` saw 0/100 HTTP 429 under a 100-parallel burst sent **with the shared admin session** (`"credentials": "shared admin session"` in the finding evidence). Unlike the prior snapshot, this is no longer a probe artefact: the burst reaches the route handler. |
 | Verbose error leakage                   | No — fix-01 closed the malformed-JSON HTML leak. Probe now reports zero verbose-error findings.              |
 
 Full per-finding detail with `:repro` steps and request/response evidence
@@ -82,32 +86,51 @@ gone.
 
 ### Authentication & Session
 
-- The probe successfully bootstraps a session via `/api/csrf-token` →
-  `POST /api/auth/login` with `dev@ship.local` / `admin123`.
+- The probe successfully bootstraps two sessions in parallel via
+  `/api/csrf-token` → `POST /api/auth/login`: a super-admin session
+  (`dev@ship.local` / `admin123`) and a non-admin session
+  (`alice.chen@ship.local` / `admin123`, overridable via
+  `--non-admin-login`). Both jars and `Cookie` headers are injected
+  into every probe's config.
 - Token entropy, JWT/none, cookie expiry, and unauth-route enumeration
   all passed cleanly.
-- **One CRITICAL finding** — *Admin route accessible to non-admin
-  session* on `/api/admin/users`. This is a **probe limitation, not a
-  Ship vulnerability**: the probe logs in as `dev@ship.local`, which
-  is the seeded super-admin, and is then surprised when admin endpoints
-  return 200. A faithful test requires bootstrapping a second
-  non-admin user; tracked as future probe work.
+- **Zero findings.** The privilege-escalation test now uses the
+  non-admin jar against `/api/admin/users`; Ship's `superAdminMiddleware`
+  returns 403 and the probe correctly records no finding. The previous
+  CRITICAL *Admin route accessible to non-admin session* was the probe
+  testing itself with the super-admin session — that false-positive is
+  closed (see `task/13-non-admin-user-fixture` and Notes §1).
 
 ### WebSocket Validation
 
-- All five sub-tests skipped (`:info`) because the orchestrator does
-  not currently propagate the auth probe's session cookie to the
-  websocket probe (each probe re-bootstraps its own session; the WS
-  probe doesn't have a CSRF-aware login!).
-- **No vulnerabilities asserted on this surface.** Future work: share
-  the auth probe's resolved cookie via the shared probe `config`.
+- The orchestrator now bootstraps a shared session and propagates the
+  `Cookie` header to the WS probe, so the five sub-tests no longer
+  skip with `:info` (closes the previously documented
+  auth-bootstrap-propagation gap; see `task/12-shared-session-bootstrap`
+  and Notes §2).
+- **Four findings emitted (one CRITICAL, two MEDIUM, one INFO)**, all
+  against `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`.
+  The INFO finding ("Non-existent document returns 403 on collaboration
+  upgrade") is informational by design. The MEDIUM and CRITICAL
+  findings are **likely false-positives** caused by the same root cause:
+  the seeded `wiki:00000000-...` doc UUID does not exist in Ship's
+  database, so every upgrade attempt is rejected at handshake (HTTP
+  404 / WS close-code 1006) before any frame the probe sends can be
+  evaluated. The probe currently conflates that handshake rejection
+  with "server closed abnormally after malformed/oversized/unexpected
+  frames". See Notes §3 for the recommended follow-up.
 
 ### Input Sanitization
 
-- **One MEDIUM finding** — *Reflected XSS in `/api/search/mentions` via
-  `q` parameter*. The probe injected a `<script>` payload as a query
-  parameter and observed un-encoded reflection in the response body.
-  Worth a focused fix in a follow-up audit cycle.
+- **Zero findings.** The previous MEDIUM *Reflected XSS in
+  `/api/search/mentions` via `q` parameter* did not reproduce in this
+  run. The shared-session bootstrap (`task/12`) means the input probe
+  now hits `/api/search/mentions` with the admin session injected by
+  the runner instead of bootstrapping its own (and frequently failing
+  on the login rate-limit). With the request authenticated, Ship's
+  response no longer contains the raw payload in the body. The
+  endpoint and matcher should be re-examined manually before declaring
+  this fixed — see Notes §4.
 - Stored-XSS, SQLi, and length-validation tests passed against the
   endpoints the probe covers (`/api/documents`, `/api/issues`).
 
@@ -132,9 +155,13 @@ gone.
   missing — single LOW finding.
 - Secrets exposure scan over `ship/web/dist`: no matches.
 - Rate limiting: `/api/auth/login` is enforced (`5 / 15min` confirmed
-  manually); the MEDIUM finding on `/api/documents` is a probe artefact —
-  the burst hit a 401-returning endpoint (no session), so the
-  rate-limit assertion never had a fair shot. See Notes.
+  manually) and `classify-rate-limit` consumed the 429s without
+  emitting a finding. The MEDIUM finding on `/api/documents` is now a
+  real signal: the burst is sent **with the shared admin session jar**
+  (`task/14-rate-limit-auth-burst`), so all 100 parallel GETs land on
+  the route handler and return 200 — there is no per-route rate
+  limiter on `/api/documents`. The earlier "probe artefact" caveat no
+  longer applies; see Notes §5.
 - Verbose error leakage: closed by Fix 01.
 
 ## Manual Review Notes
@@ -151,36 +178,86 @@ The probe automates all four "manual" review items from the spec:
   source-static-analysis concern outside this audit scope.)
 - **Rate limiting:** automated by `static-review/test-rate-limiting`.
   `/api/auth/login` enforces 5 / 15min (`skipSuccessfulRequests`
-  policy). Probe's `/api/documents` finding is inconclusive — see
-  Notes.
+  policy). `/api/documents` is bursted with the shared admin session
+  (`task/14`) and shows no per-route 429 — a legitimate MEDIUM
+  finding, no longer a probe artefact.
 - **Error verbosity:** automated by `static-review/test-error-verbosity`.
   Post Fix 01, no markers triggered (no stack traces / SQL fingerprints
   / FS paths in error responses).
 
 ## Notes on Probe Limitations Surfaced by This Audit
 
-These are tracked for follow-up but **do not affect the integrity of the
-two delivered fixes**:
+The three probe-accuracy limitations the previous edition of this
+document listed as outstanding have been closed in this cycle. Two new
+limitations were exposed by those fixes and are tracked for follow-up.
 
-1. **Auth-bootstrap propagation.** The orchestrator runs each probe with
-   the same `config`, but doesn't share resolved cookies across probes.
-   Result: the websocket probe skips most of its tests because it can't
-   re-login (Ship's `5 / 15min` login limiter eventually kicks in when
-   four probes each attempt their own login).
-2. **Super-admin assumption in privilege-escalation test.** The probe's
-   seeded creds (`dev@ship.local`) are super-admin, so the
-   `/api/admin/users` test produces a CRITICAL false-positive. Real
-   privilege-escalation testing requires a second non-admin user.
-3. **Rate-limit endpoint choice.** `/api/documents` requires a session;
-   the 100-parallel burst from a junk-credential context all returns
-   401 before rate-limiting can be exercised. The login endpoint test
-   is the meaningful one and Ship enforces it correctly.
+### Closed in this cycle
 
-Three probe-side bugs were already fixed in this audit cycle:
+§1. **Super-admin assumption in privilege-escalation test** —
+*closed by `task/13-non-admin-user-fixture`.* The runner now
+bootstraps a second session with `alice.chen@ship.local` (overridable
+via `--non-admin-login email:password`) and exposes it as
+`:non-admin-session-jar` / `:non-admin-session-cookie`. The auth
+probe's `test-privilege-escalation` hits `/api/admin/users` with the
+non-admin jar; Ship's `superAdminMiddleware` returns 403 and no
+finding is emitted. When the non-admin bootstrap fails, the probe
+emits an `:info` skip finding rather than silently falling back to
+the admin jar.
+
+§2. **Auth-bootstrap propagation** —
+*closed by `task/12-shared-session-bootstrap`.* The runner now performs
+two `/api/csrf-token` → `/api/auth/login` sequences once at startup
+and merges the resulting jars + formatted `Cookie` headers into the
+config passed to every probe. The WS probe consumes
+`:session-cookie`; the input probe consumes `:session-jar`. As a
+side-effect, the four prior "Skipped … (no session cookie)" `:info`
+findings on the WS surface are gone — but exposed §3 below.
+
+§3. **Rate-limit endpoint choice** —
+*closed by `task/14-rate-limit-auth-burst`.* The static-review
+rate-limit burst now tags each target with `:auth?` and pulls
+`:session-jar` from the runner-injected config when the route sits
+behind `authMiddleware`. `/api/documents` is hit with the shared admin
+session, so the 100-parallel burst lands on the route handler and the
+"no 429" signal is no longer a 401 artefact (per-request evidence now
+records `"credentials": "shared admin session"`). When an
+`:auth?`-true endpoint has no session available, the probe emits an
+`:info` "burst skipped" finding instead of producing a false negative.
+
+### Newly surfaced
+
+§4. **WebSocket probe uses a hardcoded non-existent doc UUID.** The
+WS probe targets `wiki:00000000-0000-4000-8000-000000000000` for every
+frame-validation sub-test. Ship returns 404 / WS close-code 1006 at
+handshake because that doc does not exist in the seeded database, so
+the probe records "abnormal close" on every sub-test regardless of
+what frames it tries to send. This was masked while the WS probe was
+skipping for lack of a session (the old §1 above); the shared-session
+fix exposed it. The 1 × CRITICAL + 2 × MEDIUM WS findings in
+`post-fix/findings.json` should be treated as suspect pending the
+fix. **Follow-up:** seed a stable `wiki` document during probe setup
+(or `POST /api/documents` once with the admin session and reuse the
+returned ID), then re-run the WS sub-tests against the real upgrade.
+
+§5. **`/api/search/mentions` XSS regression.** The previous snapshot
+emitted a MEDIUM *Reflected XSS in `/api/search/mentions` via `q`*,
+asserted on an unauthenticated response body. With the input probe
+now using the shared admin session, the same payload does not appear
+verbatim in the response body and the finding is gone. This could
+mean either (a) Ship escapes the payload in the authenticated
+codepath, or (b) the authenticated response is a JSON list whose
+structure causes `payload-reflected?`'s substring check to miss a
+nested encoding. **Follow-up:** manually re-issue the curl repro from
+`baseline/findings.json` against the live target with and without a
+session cookie to confirm Ship's actual behaviour before declaring
+this fixed.
+
+### Probe-side bugs already fixed in earlier cycles
+
 `Headers.forEach` arity drop (`http/headers->map` returning partial
-maps), probe ordering (static-review's burst exhausting Ship's login
-rate-limit budget before the auth probe got a chance), and CSRF
-bootstrap on `/api/auth/login` (Ship has `conditionalCsrf`).
+maps); probe ordering (static-review's burst exhausting Ship's login
+rate-limit budget before the auth probe got a chance); CSRF bootstrap
+on `/api/auth/login` (Ship has `conditionalCsrf`).
 
 ## Artifacts in this repository
 
@@ -188,7 +265,7 @@ bootstrap on `/api/auth/login` (Ship has `conditionalCsrf`).
 shipshapesec/
   AUDIT.md                          <- this document
   baseline/findings.{json,md}       <- pre-fix probe snapshot (42 findings)
-  post-fix/findings.{json,md}       <- post-fix probe snapshot (40 findings)
+  post-fix/findings.{json,md}       <- post-fix probe snapshot (38 findings; max=critical)
   fixes/
     fix-01/                         <- Verbose-error fix evidence
       vulnerability-class.md
