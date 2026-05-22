@@ -257,6 +257,38 @@ The probe automates all four "manual" review items from the spec:
   Post Fix 01, no markers triggered (no stack traces / SQL fingerprints
   / FS paths in error responses).
 
+## Coverage Boundary
+
+This audit measures the **application-layer** attack surface that
+ships to production — input handling, WS protocol, deps, CORS / CSP /
+headers, error verbosity, and secrets in source + build artifacts.
+The findings generalize to deployed Ship because the same source,
+the same `pnpm-lock.yaml`, the same Express middleware stack, and the
+same `y-websocket` / `lib0` library are exercised in both
+environments.
+
+This audit does **not** measure the **infrastructure-layer** posture
+that wraps the app in deployment. Specifically out of scope here:
+
+- TLS / transport (cipher suites, HSTS preload, cert chain).
+- Real prod `SESSION_SECRET` strength (local uses
+  `local-dev-session-secret-not-for-production`).
+- Real prod `CORS_ORIGIN` configuration.
+- WAF / CloudFront / API Gateway rule layer in front of Express.
+- IAM role / least-privilege on the API task role.
+- DB hardening (network ACLs, encryption-at-rest, IAM auth).
+- Logging-pipeline sink config (CloudWatch / Datadog).
+- Auth-provider integration if prod uses SSO / SAML.
+
+The first four of those are probe-tool reachable and are committed
+deliverables for the next cycle — TLS scan, session-secret hardening
+check, deployed-CORS reflection, and a `--read-only` / prod-safe mode
+flag that unlocks running them against a deployed host without harm.
+Acceptance criteria and ordering are pinned in
+[`orientation/prod-coverage-deliverables.md`](orientation/prod-coverage-deliverables.md).
+The remaining four require cloud-account access and are out-of-band
+from this probe tool by design.
+
 ## Notes on Probe-Side Decisions
 
 ### Closed in earlier cycles
