@@ -1,18 +1,18 @@
 # shipshapesec Audit Report
 
-_Generated: 2026-05-22T02:04:09.775Z_
+_Generated: 2026-05-22T03:02:46.038Z_
 
-**Findings:** 38
+**Findings:** 71
 
 ## Severity Summary
 
 | Severity | Count |
 | --- | --- |
-| CRITICAL | 3 |
+| CRITICAL | 7 |
 | HIGH | 29 |
-| MEDIUM | 3 |
+| MEDIUM | 33 |
 | LOW | 1 |
-| INFO | 2 |
+| INFO | 1 |
 
 ## Audit Deliverable Metrics
 
@@ -20,24 +20,49 @@ _Generated: 2026-05-22T02:04:09.775Z_
 | --- | --- |
 | Security probe tool | Runnable: Yes |
 | Auth/session vulnerabilities | None |
-| WebSocket validation failures | Server crashed during oversized-frame progression (CRITICAL); Server closed connection with abnormal code on malformed frames (MEDIUM); Server closed abnormally on unexpected message types (MEDIUM); Non-existent document returns 403 on collaboration upgrade (INFO) |
+| WebSocket validation failures | Server closed connection with abnormal code on malformed frames (CRITICAL); Server crashed during oversized-frame progression (CRITICAL); Server closed abnormally on unexpected message types (CRITICAL); Server health degraded after WS message burst (CRITICAL); Server health degraded after WS connection burst (CRITICAL) |
 | Input sanitization failures | None |
 | High/Critical CVEs in dependencies | Count: 31 — Vulnerable dependency: protobufjs; Vulnerable dependency: path-to-regexp; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: picomatch; Vulnerable dependency: minimatch; Vulnerable dependency: fast-uri; Vulnerable dependency: minimatch; Vulnerable dependency: picomatch; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: fast-uri; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: path-to-regexp; Vulnerable dependency: svgo; Vulnerable dependency: minimatch; Vulnerable dependency: vite; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: minimatch; Vulnerable dependency: hono; Vulnerable dependency: minimatch; Vulnerable dependency: undici; Vulnerable dependency: rollup; Vulnerable dependency: protobufjs; Vulnerable dependency: undici; Vulnerable dependency: flatted; Vulnerable dependency: protobufjs; Vulnerable dependency: lodash; Vulnerable dependency: fast-xml-parser; Vulnerable dependency: minimatch; Vulnerable dependency: @hono/node-server |
 | CORS/CSP misconfiguration | Yes — Header: Permissions-Policy missing (LOW); CSP: no report-uri or report-to directive (INFO) |
-| Secrets exposure risk | No |
+| Secrets exposure risk | Yes — Secret: log call references 'password' at ../ship/api/src/db/seed.ts:123 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/db/seed.ts:1247 (MEDIUM); Secret: log call references 'Password' at ../ship/api/src/db/seed.ts:1249 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/middleware/auth.ts:98 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/routes/admin-credentials.ts:502 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:104 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:195 (MEDIUM); Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:131 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/services/caia.ts:132 (MEDIUM); Secret: log call references 'authorization' at ../ship/api/src/services/caia.ts:234 (MEDIUM); Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:236 (MEDIUM); Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:247 (MEDIUM); Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:257 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/services/caia.ts:279 (MEDIUM); Secret: log call references 'token' at ../ship/api/src/services/caia.ts:282 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/caia.ts:349 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:67 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:74 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:82 (MEDIUM); Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:90 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:106 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:112 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:130 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:131 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:132 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:133 (MEDIUM); Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:141 (MEDIUM); Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:145 (MEDIUM); Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:152 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:155 (MEDIUM); Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:172 (MEDIUM); Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:179 (MEDIUM) |
 | Rate limiting absent on endpoints | /api/documents (MEDIUM) |
 | Verbose error leakage | No |
 
 ## Findings
 ## WebSocket
 
+### Server closed connection with abnormal code on malformed frames
+
+**Severity:** CRITICAL | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197`
+
+**Description:** Sent random bytes, a JSON text frame, and an empty frame. Server closed with code 1006. Post-test healthcheck failed (status=nil); treating as server crash.
+
+**Reproduction:**
+
+1. Open authenticated WS to /collaboration/<type>:<uuid>
+2. Send 64 random bytes as a binary frame
+3. Send a JSON-text frame
+4. Send an empty frame
+
+**Evidence:**
+
+```
+{:close-code 1006, :close-reason "", :sent [:random-bytes :json-text :empty]}
+```
+
+**Recommendation:** Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.
+
+---
+
 ### Server crashed during oversized-frame progression
 
 **Severity:** CRITICAL | **Category:** websocket
 
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197`
 
-**Description:** Connection closed with code 1006 while sending frames up to nil bytes.
+**Description:** Connection closed with code 1006 while sending frames up to nil bytes. Post-test healthcheck failed (status=nil); treating as server crash.
 
 **Reproduction:**
 
@@ -55,38 +80,13 @@ _Generated: 2026-05-22T02:04:09.775Z_
 
 ---
 
-### Server closed connection with abnormal code on malformed frames
-
-**Severity:** MEDIUM | **Category:** websocket
-
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
-
-**Description:** Sent random bytes, a JSON text frame, and an empty frame. Server closed with code 1006.
-
-**Reproduction:**
-
-1. Open authenticated WS to /collaboration/<type>:<uuid>
-2. Send 64 random bytes as a binary frame
-3. Send a JSON-text frame
-4. Send an empty frame
-
-**Evidence:**
-
-```
-{:close-code 1006, :close-reason "", :sent []}
-```
-
-**Recommendation:** Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.
-
----
-
 ### Server closed abnormally on unexpected message types
 
-**Severity:** MEDIUM | **Category:** websocket
+**Severity:** CRITICAL | **Category:** websocket
 
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197`
 
-**Description:** Sent a JSON text frame and a 256-byte binary frame (used in place of a non-spec ping). Server closed with code 1006.
+**Description:** Sent a JSON text frame and a 256-byte binary frame (used in place of a non-spec ping). Server closed with code 1006. Post-test healthcheck failed (status=nil); treating as server crash.
 
 **Reproduction:**
 
@@ -103,21 +103,51 @@ _Generated: 2026-05-22T02:04:09.775Z_
 
 ---
 
-### Non-existent document returns 403 on collaboration upgrade
+### Server health degraded after WS message burst
 
-**Severity:** INFO | **Category:** websocket
+**Severity:** CRITICAL | **Category:** websocket
 
-**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197`
 
-**Description:** Server returned HTTP 403 for a doc UUID that doesn't exist. This is acceptable behavior.
+**Description:** After sending 0 frames in <1500ms the health endpoint returned nil.
+
+**Reproduction:**
+
+1. Open authenticated WS
+2. Send 75 small binary frames as fast as possible
+3. GET <target>/health
 
 **Evidence:**
 
 ```
-{:http-status 403}
+{:opened false, :still-open? false, :closed true, :close-code 1006, :close-reason "", :sends-attempted 0, :health-status nil}
 ```
 
-**Recommendation:** No action required.
+**Recommendation:** Wrap message handling so per-conn flooding cannot stall the event loop. A per-conn rate limiter that drops or closes is the standard mitigation.
+
+---
+
+### Server health degraded after WS connection burst
+
+**Severity:** CRITICAL | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197`
+
+**Description:** After opening 35 concurrent WS connections the health endpoint returned nil.
+
+**Reproduction:**
+
+1. Open 35 concurrent WS upgrades to ws://localhost:3000/collaboration/wiki:cb45a353-d68a-4acd-8913-793477308197
+2. GET <target>/health
+3. Observe non-200 status
+
+**Evidence:**
+
+```
+{:attempted 35, :opened 0, :rejected 35, :still-open 0, :close-codes {1006 35}, :http-statuses {}, :health-status nil}
+```
+
+**Recommendation:** Cap concurrent collaboration upgrades per IP and reject the excess at the HTTP layer before allocating a Yjs document.
 
 ## Dependencies
 
@@ -802,6 +832,774 @@ _Generated: 2026-05-22T02:04:09.775Z_
 **Recommendation:** Upgrade @hono/node-server to >=1.19.10 or later.
 
 ## Static Review
+
+### Secret: log call references 'password' at ../ship/api/src/db/seed.ts:123
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/db/seed.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/db/seed.ts:123 interpolates a value named 'password'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/db/seed.ts
+2. Jump to line 123
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/db/seed.ts", :line 123, :call "console.log(`✅ Created ${usersCreated} users (all use password: admin123)`);", :variable "password"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/db/seed.ts:1247
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/db/seed.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/db/seed.ts:1247 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/db/seed.ts
+2. Jump to line 1247
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/db/seed.ts", :line 1247, :call "console.log('Login credentials:');", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Password' at ../ship/api/src/db/seed.ts:1249
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/db/seed.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/db/seed.ts:1249 interpolates a value named 'Password'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/db/seed.ts
+2. Jump to line 1249
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/db/seed.ts", :line 1249, :call "console.log('  Password: admin123');", :variable "Password"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/middleware/auth.ts:98
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/middleware/auth.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/middleware/auth.ts:98 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/middleware/auth.ts
+2. Jump to line 98
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/middleware/auth.ts", :line 98, :call "console.error('API token auth error:', error);", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/routes/admin-credentials.ts:502
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/routes/admin-credentials.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/routes/admin-credentials.ts:502 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/routes/admin-credentials.ts
+2. Jump to line 502
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/routes/admin-credentials.ts", :line 502, :call "console.log('[AdminCredentials] Validating credentials before save...');", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:104
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/routes/api-tokens.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/routes/api-tokens.ts:104 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/routes/api-tokens.ts
+2. Jump to line 104
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/routes/api-tokens.ts", :line 104, :call "console.error('Create API token error:', error);", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:195
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/routes/api-tokens.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/routes/api-tokens.ts:195 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/routes/api-tokens.ts
+2. Jump to line 195
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/routes/api-tokens.ts", :line 195, :call "console.error('Revoke API token error:', error);", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:131
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:131 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 131
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 131, :call "console.log(`[CAIA] Token endpoint: ${metadata.token_endpoint}`);", :variable "Token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/services/caia.ts:132
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:132 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 132
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 132, :call "console.log(`[CAIA] Supported token auth methods: ${JSON.stringify(metadata.token_endpoint_auth_methods_supported)}`);", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'authorization' at ../ship/api/src/services/caia.ts:234
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:234 interpolates a value named 'authorization'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 234
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 234, :call "console.log('[CAIA] Exchanging authorization code for tokens...');", :variable "authorization"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:236
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:236 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 236
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 236, :call "console.log(`[CAIA]   Token endpoint: ${metadata.token_endpoint}`);", :variable "Token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:247
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:247 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 247
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 247, :call "console.log('[CAIA] Token exchange successful');", :variable "Token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:257
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:257 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 257
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 257, :call "console.error('[CAIA] Token exchange FAILED:');", :variable "Token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/services/caia.ts:279
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:279 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 279
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 279, :call "console.error('[CAIA] No ID token claims in response');", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'token' at ../ship/api/src/services/caia.ts:282
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:282 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 282
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 282, :call "console.log('[CAIA] ID token claims received:', {", :variable "token"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/caia.ts:349
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/caia.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/caia.ts:349 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/caia.ts
+2. Jump to line 349
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/caia.ts", :line 349, :call "console.log(`[CAIA]   Client Secret: ${clientSecret ? '[REDACTED - ' + clientSecret.length + ' chars]' : '[EMPTY]'}`);", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:67
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:67 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 67
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 67, :call "console.log(`[SecretsManager] Fetching CAIA credentials from: ${secretName}`);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:74
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:74 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 74
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 74, :call "console.log('[SecretsManager] Secret exists but has no value');", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:82
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:82 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 82
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 82, :call "console.log('[SecretsManager] Secret exists but is incomplete:', {", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:90
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:90 interpolates a value named 'Credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 90
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 90, :call "console.log('[SecretsManager] Credentials loaded successfully:', {", :variable "Credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:106
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:106 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 106
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 106, :call "console.log(`[SecretsManager] Secret not found, creating placeholder: ${secretName}`);", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:112
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:112 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 112
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 112, :call "console.error('[SecretsManager] Failed to fetch CAIA credentials:', err);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:130
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:130 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 130
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 130, :call "console.log(`[SecretsManager] Saving CAIA credentials to: ${secretName}`);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:131
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:131 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 131
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 131, :call "console.log(`[SecretsManager]   Issuer URL: ${credentials.issuer_url}`);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:132
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:132 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 132
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 132, :call "console.log(`[SecretsManager]   Client ID: ${credentials.client_id}`);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:133
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:133 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 133
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 133, :call "console.log(`[SecretsManager]   Secret length: ${credentials.client_secret?.length || 0} chars`);", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:141
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:141 interpolates a value named 'Credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 141
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 141, :call "console.log('[SecretsManager] Credentials saved successfully (updated existing secret)');", :variable "Credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:145
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:145 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 145
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 145, :call "console.log('[SecretsManager] Secret not found, creating new secret...');", :variable "Secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:152
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:152 interpolates a value named 'secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 152
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 152, :call "console.log('[SecretsManager] New secret created successfully');", :variable "secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:155
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:155 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 155
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 155, :call "console.error('[SecretsManager] Failed to save credentials:', err);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:172
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:172 interpolates a value named 'secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 172
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 172, :call "console.log(`Created empty secret: ${secretName}`);", :variable "secret"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
+
+### Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:179
+
+**Severity:** MEDIUM | **Category:** static-review
+
+**Endpoint:** `../ship/api/src/services/secrets-manager.ts`
+
+**Description:** A server-side log statement at ../ship/api/src/services/secrets-manager.ts:179 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.
+
+**Reproduction:**
+
+1. Open ../ship/api/src/services/secrets-manager.ts
+2. Jump to line 179
+3. Inspect the interpolated value; confirm whether the raw credential is logged
+
+**Evidence:**
+
+```
+{:file "../ship/api/src/services/secrets-manager.ts", :line 179, :call "console.error('Failed to create CAIA credentials secret:', err);", :variable "credentials"}
+```
+
+**Recommendation:** Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger.
+
+---
 
 ### Rate-limit: no HTTP 429 from sensitive endpoint under burst load
 
