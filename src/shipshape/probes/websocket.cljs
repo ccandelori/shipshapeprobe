@@ -17,6 +17,12 @@
 (def ^:private size-progression [1024 102400 1048576 10485760])
 (def ^:private mb-threshold 1048576)
 (def ^:private preflight-timeout-ms 4000)
+;; Ship's collaboration server limits 30 conn/min/IP (api/src/collaboration/index.ts).
+;; 35 in a burst gives a small but non-zero rejection budget if the limiter is on.
+(def ^:private conn-burst-count 35)
+;; Ship's per-conn cap is 50 msg/sec. 75 in <1.5s should trip it if active.
+(def ^:private msg-burst-count 75)
+(def ^:private burst-window-ms 1500)
 
 (defn- ws-base [config]
   (or (:ws config) "ws://localhost:3000"))
@@ -580,17 +586,222 @@
 
           :else nil)))))
 
+(defn- secure-rejection?
+  "True when a connection outcome looks like server-side push-back.
+   Deliberately accepts a range of signals — upgrade 4xx/5xx OR any
+   non-clean close code — because servers express rate-limit policy with
+   different codes (1008 policy, 1011 server error, 4xxx app-defined).
+   Hardcoding 1008 would make this brittle to refactors and to other
+   compliant rate-limit strategies."
+  [{:keys [opened closed close-code http-status]}]
+  (or (and http-status (>= http-status 400))
+      (and closed (some? close-code)
+           (not (contains? #{1000 1001 1005} close-code)))
+      (and (not opened) (nil? http-status))))
+
+(defn test-ws-connection-burst
+  "Opens `conn-burst-count` connections in parallel. A healthy server
+   should reject at least some (upgrade rejection or close with a
+   policy/rate-limit code). All-accepted is a :medium DoS surface."
+  [config]
+  (let [url (collab-url config)]
+    (cond
+      (not (session-cookie config))
+      (p/resolved (info-no-auth "test-ws-connection-burst" url))
+
+      (not (resolved-doc-id config))
+      (p/resolved (info-no-seed-doc "test-ws-connection-burst" url
+                                    "no :ws-doc-id resolved during bootstrap"))
+
+      :else
+      (p/let [conns (p/all (repeatedly conn-burst-count
+                                       #(attempt-connect url config)))
+              _ (timer settle-ms)
+              hc (healthcheck config)]
+        (doseq [c conns] (close-quietly (:ws c)))
+        (let [rejected (count (filter secure-rejection? conns))
+              opened (count (filter :opened conns))
+              still-open (count (filter (fn [c] (and (:opened c) (not (:closed c))))
+                                        conns))
+              codes (frequencies (keep :close-code conns))
+              statuses (frequencies (keep :http-status conns))
+              evidence {:attempted conn-burst-count
+                        :opened opened
+                        :rejected rejected
+                        :still-open still-open
+                        :close-codes codes
+                        :http-statuses statuses}]
+          (cond
+            (not (:ok? hc))
+            (f/make-finding
+             {:category :websocket
+              :title "Server health degraded after WS connection burst"
+              :severity :critical
+              :endpoint url
+              :description (str "After opening " conn-burst-count
+                                " concurrent WS connections the health "
+                                "endpoint returned " (pr-str (:status hc)) ".")
+              :evidence (assoc evidence :health-status (:status hc))
+              :repro [(str "Open " conn-burst-count " concurrent WS upgrades to " url)
+                      "GET <target>/health"
+                      "Observe non-200 status"]
+              :recommendation "Cap concurrent collaboration upgrades per IP and reject the excess at the HTTP layer before allocating a Yjs document."})
+
+            (zero? rejected)
+            (f/make-finding
+             {:category :websocket
+              :title "WebSocket accepts a connection burst without throttling"
+              :severity :medium
+              :endpoint url
+              :description (str conn-burst-count " concurrent WS upgrades "
+                                "all completed with no rejection or policy "
+                                "close. Sensitive endpoints should bound "
+                                "connection rate per IP.")
+              :evidence evidence
+              :repro [(str "Open " conn-burst-count " concurrent WS upgrades to " url)
+                      "Observe: zero non-clean closes and zero upgrade rejections"]
+              :recommendation "Apply an IP-scoped connection limiter to the /collaboration/* upgrade. Reject excess upgrades with HTTP 429 or close with a policy/1008 frame; the exact code is implementation choice."})
+
+            :else
+            (f/make-finding
+             {:category :websocket
+              :title "WebSocket connection burst observed throttling"
+              :severity :info
+              :endpoint url
+              :description (str rejected " of " conn-burst-count
+                                " upgrade attempts were rejected or closed "
+                                "with a non-clean code. Rate-limit signal present.")
+              :evidence evidence
+              :recommendation "No action required; baseline of throttling behavior recorded."})))))))
+
+(defn- msg-burst-and-watch
+  "Opens one connection, sends `msg-burst-count` small valid-ish binary
+   frames as fast as possible, waits `burst-window-ms`, then resolves to
+   {:opened :still-open? :sends-attempted :closed :close-code :close-reason}."
+  [config]
+  (p/create
+   (fn [resolve _reject]
+     (let [url (collab-url config)
+           state (atom {:opened false :still-open? false :closed false
+                        :sends-attempted 0 :close-code nil :close-reason nil})
+           done? (atom false)
+           done! (fn []
+                   (when-not @done?
+                     (reset! done? true)
+                     (resolve @state)))
+           headers (ws-headers config)
+           opts (if headers #js {:headers headers} #js {})
+           sock (ws/WebSocket. url opts)
+           ;; A valid-looking Yjs sync-step-1 prefix: varint message-type 0,
+           ;; varint sub-type 0. The server may parse further bytes; that's
+           ;; fine because we're testing rate, not correctness.
+           payload (js/Uint8Array. #js [0 0])]
+       (.on sock "error" (fn [_] nil))
+       (.on sock "close"
+            (fn [code reason]
+              (swap! state assoc :closed true
+                     :close-code code
+                     :close-reason (if reason (.toString reason) nil))
+              (done!)))
+       (.on sock "open"
+            (fn []
+              (swap! state assoc :opened true)
+              (dotimes [_ msg-burst-count]
+                (when (= (.-readyState sock) open-state)
+                  (send-frame sock payload)
+                  (swap! state update :sends-attempted inc)))
+              (p/let [_ (timer burst-window-ms)]
+                (swap! state assoc :still-open?
+                       (= (.-readyState sock) open-state))
+                (close-quietly sock)
+                (p/let [_ (timer settle-ms)]
+                  (done!)))))
+       (js/setTimeout #(do (close-quietly sock) (done!))
+                      (+ burst-window-ms (* 4 connect-timeout-ms)))))))
+
+(defn test-ws-message-burst
+  "Sends `msg-burst-count` valid-ish frames on one connection within
+   `burst-window-ms`. A healthy server should either drop frames or close
+   the socket with a non-clean code. Still-open afterward is :medium."
+  [config]
+  (let [url (collab-url config)]
+    (cond
+      (not (session-cookie config))
+      (p/resolved (info-no-auth "test-ws-message-burst" url))
+
+      (not (resolved-doc-id config))
+      (p/resolved (info-no-seed-doc "test-ws-message-burst" url
+                                    "no :ws-doc-id resolved during bootstrap"))
+
+      :else
+      (p/let [result (msg-burst-and-watch config)
+              hc (healthcheck config)]
+        (let [evidence (select-keys result [:opened :still-open? :closed
+                                            :close-code :close-reason
+                                            :sends-attempted])]
+          (cond
+            (not (:ok? hc))
+            (f/make-finding
+             {:category :websocket
+              :title "Server health degraded after WS message burst"
+              :severity :critical
+              :endpoint url
+              :description (str "After sending " (:sends-attempted result)
+                                " frames in <" burst-window-ms "ms the "
+                                "health endpoint returned "
+                                (pr-str (:status hc)) ".")
+              :evidence (assoc evidence :health-status (:status hc))
+              :repro ["Open authenticated WS"
+                      (str "Send " msg-burst-count " small binary frames as fast as possible")
+                      "GET <target>/health"]
+              :recommendation "Wrap message handling so per-conn flooding cannot stall the event loop. A per-conn rate limiter that drops or closes is the standard mitigation."})
+
+            ;; :still-open? is captured BEFORE our teardown close, so it's
+            ;; the real "did the server throttle?" signal. :closed only
+            ;; reflects our own close-quietly during teardown.
+            (and (:opened result) (:still-open? result))
+            (f/make-finding
+             {:category :websocket
+              :title "WebSocket per-connection message rate not bounded"
+              :severity :medium
+              :endpoint url
+              :description (str (:sends-attempted result)
+                                " frames in <" burst-window-ms "ms left the "
+                                "connection open with no throttle signal. "
+                                "Per-connection message rate should be capped.")
+              :evidence evidence
+              :repro ["Open authenticated WS"
+                      (str "Send " msg-burst-count " small binary frames in <1s")
+                      "Observe: connection stays open, no policy close"]
+              :recommendation "Track messages-per-second per connection and close with a policy code (1008) or drop frames after the cap. The exact code is implementation choice."})
+
+            :else
+            (f/make-finding
+             {:category :websocket
+              :title "WebSocket message burst observed throttling"
+              :severity :info
+              :endpoint url
+              :description (str (:sends-attempted result)
+                                " frames triggered closure with code "
+                                (pr-str (:close-code result))
+                                ". Rate-limit signal present.")
+              :evidence evidence
+              :recommendation "No action required; baseline of throttling behavior recorded."})))))))
+
 (defn- valid-finding? [x]
   (and (map? x) (not (contains? x :probe-error)) (f/valid? x)))
 
 (defn run-probe
   "Runs all WebSocket tests sequentially and returns a Promise resolving to
    a seq of valid finding maps. Each test is wrapped so a single failure
-   doesn't abort the probe."
+   doesn't abort the probe. Rate-limit probes run LAST because they burn
+   the server's per-IP budget and would skew earlier tests if reordered."
   [config]
   (p/let [r1 (safely "test-unauth-connection" #(test-unauth-connection config))
           r2 (safely "test-malformed-frames" #(test-malformed-frames config))
           r3 (safely "test-oversized-frames" #(test-oversized-frames config))
           r4 (safely "test-unexpected-message-types" #(test-unexpected-message-types config))
-          r5 (safely "test-non-existent-doc" #(test-non-existent-doc config))]
-    (filter valid-finding? [r1 r2 r3 r4 r5])))
+          r5 (safely "test-non-existent-doc" #(test-non-existent-doc config))
+          r6 (safely "test-ws-message-burst" #(test-ws-message-burst config))
+          r7 (safely "test-ws-connection-burst" #(test-ws-connection-burst config))]
+    (filter valid-finding? [r1 r2 r3 r4 r5 r6 r7])))

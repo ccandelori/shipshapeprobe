@@ -315,6 +315,105 @@
                     (is (nil? e) (str "promise rejected: " e))
                     (done)))))))
 
+(defn- attach-throttling-wss
+  "Connection-burst throttler: after `max-conns` upgrades, reject the rest
+   with HTTP 429. Used to exercise the :info throttling branch of
+   test-ws-connection-burst."
+  [server max-conns]
+  (let [wss (ws/WebSocketServer. #js {:noServer true})
+        seen (atom 0)]
+    (.on server "upgrade"
+         (fn [req socket head]
+           (let [n (swap! seen inc)]
+             (if (> n max-conns)
+               (do (.write socket "HTTP/1.1 429 Too Many Requests\r\n\r\n")
+                   (.destroy socket))
+               (.handleUpgrade wss req socket head
+                               (fn [s] (.emit wss "connection" s req)))))))
+    (.on wss "connection"
+         (fn [s] (.on s "error" (fn [_] nil))))
+    wss))
+
+(defn- attach-msg-throttling-wss
+  "Message-burst throttler: closes the socket with 1008 (policy) after
+   `max-msgs` frames. Used to exercise the :info branch of
+   test-ws-message-burst."
+  [server max-msgs]
+  (let [wss (ws/WebSocketServer. #js {:noServer true})]
+    (.on server "upgrade"
+         (fn [req socket head]
+           (.handleUpgrade wss req socket head
+                           (fn [s] (.emit wss "connection" s req)))))
+    (.on wss "connection"
+         (fn [s]
+           (let [count-atom (atom 0)]
+             (.on s "message"
+                  (fn [_]
+                    (when (> (swap! count-atom inc) max-msgs)
+                      (try (.close s 1008 "rate limit") (catch :default _)))))
+             (.on s "error" (fn [_] nil)))))
+    wss))
+
+(deftest connection-burst-no-limit-flags-medium
+  (async done
+    (-> (run-with-server
+         (fn [server _h] (attach-good-wss server))
+         (fn [cfg] (probe/test-ws-connection-burst cfg)))
+        (.then (fn [finding]
+                 (testing "server with no connection cap raises :medium"
+                   (is (some? finding))
+                   (when finding
+                     (is (f/valid? finding))
+                     (is (= :medium (:severity finding)))
+                     (is (re-find #"connection burst" (:title finding)))))
+                 (done)))
+        (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
+(deftest connection-burst-throttled-emits-info
+  (async done
+    (-> (run-with-server
+         (fn [server _h] (attach-throttling-wss server 5))
+         (fn [cfg] (probe/test-ws-connection-burst cfg)))
+        (.then (fn [finding]
+                 (testing "server that rejects excess upgrades emits :info"
+                   (is (some? finding))
+                   (when finding
+                     (is (f/valid? finding))
+                     (is (= :info (:severity finding)))
+                     (is (re-find #"throttling" (:title finding)))))
+                 (done)))
+        (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
+(deftest message-burst-no-limit-flags-medium
+  (async done
+    (-> (run-with-server
+         (fn [server _h] (attach-good-wss server))
+         (fn [cfg] (probe/test-ws-message-burst cfg)))
+        (.then (fn [finding]
+                 (testing "server with no per-conn message cap raises :medium"
+                   (is (some? finding))
+                   (when finding
+                     (is (f/valid? finding))
+                     (is (= :medium (:severity finding)))
+                     (is (re-find #"message rate not bounded" (:title finding)))))
+                 (done)))
+        (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
+(deftest message-burst-throttled-emits-info
+  (async done
+    (-> (run-with-server
+         (fn [server _h] (attach-msg-throttling-wss server 10))
+         (fn [cfg] (probe/test-ws-message-burst cfg)))
+        (.then (fn [finding]
+                 (testing "server that closes after message burst emits :info"
+                   (is (some? finding))
+                   (when finding
+                     (is (f/valid? finding))
+                     (is (= :info (:severity finding)))
+                     (is (re-find #"throttling" (:title finding)))))
+                 (done)))
+        (.catch (fn [e] (is (nil? e) (str "promise rejected: " e)) (done))))))
+
 (defmethod t/report [:cljs.test/default :end-run-tests] [m]
   (js/process.exit (if (t/successful? m) 0 1)))
 
