@@ -120,6 +120,27 @@
                                       :b {:c "__PAYLOAD__" :d 1}}
                                      "X"))))
 
+  (testing "field-path defaults to top-level when :field-paths is unset"
+    (is (= [:title] (input/field-path {:fields [:title]} :title))))
+
+  (testing "field-path returns nested path when configured"
+    (is (= [:content :content 0 :content 0 :text]
+           (input/field-path {:fields [:text]
+                              :field-paths {:text [:content :content 0 :content 0 :text]}}
+                             :text))))
+
+  (testing "place-payload writes the placeholder at the resolved nested path"
+    (let [endpoint {:body-template {:content {:type "doc"
+                                              :content [{:type "paragraph"
+                                                         :content [{:type "text" :text ""}]}]}}
+                    :fields [:text]
+                    :field-paths {:text [:content :content 0 :content 0 :text]}}
+          placed (input/place-payload endpoint :text)]
+      (is (= "__PAYLOAD__"
+             (get-in placed [:content :content 0 :content 0 :text])))
+      (is (= "X" (get-in (input/substitute-payload placed "X")
+                         [:content :content 0 :content 0 :text])))))
+
   (testing "build-query-url and build-path-url URL-encode payloads"
     (let [u1 (input/build-query-url "http://t/x" :q "<script>")]
       (is (re-find #"q=%3Cscript%3E" u1))
@@ -180,8 +201,8 @@
                               iss-hits (filter
                                         #(= "/api/issues" (:endpoint %))
                                         findings)]
-                          (is (= (* 6 (count input/xss-payloads)) (count doc-hits))
-                              "one finding per XSS payload per document_type variant (6 types)")
+                          (is (= (* 7 (count input/xss-payloads)) (count doc-hits))
+                              "one finding per XSS payload per CREATE-on-/api/documents entry (6 title variants + 1 TipTap content)")
                           (is (empty? iss-hits)
                               "escaped read-back must not produce a finding")
                           (is (every? #(= :high (:severity %)) doc-hits))
@@ -380,8 +401,8 @@
                               iss-hits (filter
                                         #(= "/api/issues" (:endpoint %))
                                         findings)]
-                          (is (= 6 (count doc-hits))
-                              "6 document_type variants each fire the 1MB 'accepted' finding")
+                          (is (= 7 (count doc-hits))
+                              "7 CREATE-on-/api/documents variants (6 title + 1 TipTap content) each fire the 1MB 'accepted' finding")
                           (is (every? #(= :low (:severity %)) doc-hits))
                           (is (every? #(= 1048576 (get-in % [:evidence :size]))
                                       doc-hits))

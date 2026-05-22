@@ -24,17 +24,32 @@
 ;; the entry's verb (PATCH) to the seeded :path-template, then GET the
 ;; readback. The coverage table below the probe explains the matrix.
 
+(def ^:private tiptap-text-template
+  "Minimal TipTap document with a single text node. The text leaf is the
+   payload substitution point at path [:content :content 0 :content 0 :text]."
+  {:type "doc"
+   :content [{:type "paragraph"
+              :content [{:type "text" :text ""}]}]})
+
+(def ^:private tiptap-text-path
+  "Path within a body-template that contains a top-level :content TipTap doc,
+   pointing at the visible text leaf."
+  [:content :content 0 :content 0 :text])
+
 (def writable-endpoints
   "Endpoints that accept user-controlled write payloads. Used for stored-XSS
-   and length probes. :fields are tested verbatim, :skipped are documented
-   exclusions."
+   and length probes. :fields are tested verbatim; :field-paths gives the
+   `assoc-in` path within :body-template for fields nested deeper than the
+   top level (defaults to [field] when omitted). :skipped documents
+   user-facing surfaces that are intentionally not probed."
   [;; ------ CREATE paths: 6 document_type variants on POST /api/documents ----
    ;; Each variant exercises the same createDocumentSchema but lands the row
    ;; in a different document_type bucket, which downstream extraction logic
-   ;; (sprint hypothesis, project goals, etc.) keys off. Title is the only
-   ;; user-controlled scalar in the base body, so it is the only field the
-   ;; payload subs into; type-specific JSONB fields are out of scope here.
-   {:label "POST /api/documents (wiki)"
+   ;; (sprint hypothesis, project goals, etc.) keys off. The TipTap content
+   ;; surface is probed by a dedicated wiki entry below + the /content PATCH;
+   ;; the property-backed convenience fields (hypothesis/plan/
+   ;; design_review_notes/rejection_reason) get their own PATCH entries.
+   {:label "POST /api/documents (wiki, title)"
     :kind :create
     :method :post
     :path "/api/documents"
@@ -42,10 +57,9 @@
     :body-template {:document_type "wiki" :title "__PAYLOAD__"}
     :fields [:title]
     :skipped {:document_type "enum-validated by Zod (createDocumentSchema)"
-              :properties "JSONB free-form; covered indirectly via title"
-              :content "TipTap JSON; structural, not a single user string"}
+              :properties "JSONB free-form; structurally opaque to a single-string probe"}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "POST /api/documents (issue)"
+   {:label "POST /api/documents (issue, title)"
     :kind :create
     :method :post
     :path "/api/documents"
@@ -54,7 +68,7 @@
     :fields [:title]
     :skipped {:properties "issue-specific JSONB (state/priority/estimate); opaque to single-string probe"}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "POST /api/documents (program)"
+   {:label "POST /api/documents (program, title)"
     :kind :create
     :method :post
     :path "/api/documents"
@@ -63,26 +77,25 @@
     :fields [:title]
     :skipped {:properties "RACI ids (accountable_id/consulted_ids/informed_ids) are UUIDs, not strings"}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "POST /api/documents (project)"
+   {:label "POST /api/documents (project, title)"
     :kind :create
     :method :post
     :path "/api/documents"
     :document-type "project"
     :body-template {:document_type "project" :title "__PAYLOAD__"}
     :fields [:title]
-    :skipped {:properties "ICE scoring (impact/confidence/ease) are bounded ints; design_review_notes is capped at 2000 chars by Zod"}
+    :skipped {:properties "ICE scoring (impact/confidence/ease) are bounded ints"}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "POST /api/documents (sprint)"
+   {:label "POST /api/documents (sprint, title)"
     :kind :create
     :method :post
     :path "/api/documents"
     :document-type "sprint"
     :body-template {:document_type "sprint" :title "__PAYLOAD__"}
     :fields [:title]
-    :skipped {:hypothesis "string field, but stored on properties; covered structurally by title"
-              :plan "alias for hypothesis"}
+    :skipped {}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "POST /api/documents (person)"
+   {:label "POST /api/documents (person, title)"
     :kind :create
     :method :post
     :path "/api/documents"
@@ -92,22 +105,41 @@
     :skipped {:properties "person attributes live in JSONB; opaque to single-string probe"}
     :readback {:method :get :path "/api/documents/"}}
 
+   ;; ------ CREATE: TipTap content body on POST /api/documents (wiki) -------
+   ;; createDocumentSchema accepts `content: z.any().optional()` (the PATCH
+   ;; /content endpoint validates a strict TipTap shape, but CREATE is
+   ;; lenient). We embed the payload in a single text node and check the
+   ;; readback for un-encoded reflection.
+   {:label "POST /api/documents (wiki, TipTap content text)"
+    :kind :create
+    :method :post
+    :path "/api/documents"
+    :document-type "wiki"
+    :body-template {:document_type "wiki"
+                    :title "shipshapesec-content-seed"
+                    :content tiptap-text-template}
+    :fields [:text]
+    :field-paths {:text tiptap-text-path}
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+
    ;; ------ CREATE: legacy /api/issues path (Ship has both surfaces) --------
-   {:label "POST /api/issues"
+   {:label "POST /api/issues (title)"
     :kind :create
     :method :post
     :path "/api/issues"
     :body-template {:title "__PAYLOAD__"}
     :fields [:title]
     :skipped {:properties "JSONB free-form, opaque"
-              :description "stored in TipTap content via /content endpoint, not POST body"}
+              :description "stored in TipTap content via /content endpoint; covered there"}
     :readback {:method :get :path "/api/issues/"}}
 
    ;; ------ UPDATE paths: PATCH on a freshly-seeded doc --------------------
    ;; updateDocumentSchema differs from createDocumentSchema (looser type
-   ;; enum, accepts issue/project/sprint convenience fields). The PATCH
-   ;; surface therefore needs its own coverage.
-   {:label "PATCH /api/documents/:id (wiki)"
+   ;; enum, accepts convenience fields hypothesis/plan/design_review_notes/
+   ;; rejection_reason that the server folds into properties). Each
+   ;; user-facing string surface gets its own PATCH entry below.
+   {:label "PATCH /api/documents/:id (wiki, title)"
     :kind :update
     :method :patch
     :path "/api/documents/:id"
@@ -118,10 +150,91 @@
            :body {:document_type "wiki" :title "shipshapesec-seed"}}
     :body-template {:title "__PAYLOAD__"}
     :fields [:title]
-    :skipped {:content "TipTap JSON; structural, not a single user string"
-              :design_review_notes "Zod-capped at 2000 chars; intentionally out of scope"}
+    :skipped {}
     :readback {:method :get :path "/api/documents/"}}
-   {:label "PATCH /api/issues/:id"
+
+   ;; ------ UPDATE: dedicated TipTap content endpoint ---------------------
+   ;; PATCH /api/documents/:id/content validates strict TipTap shape. Seed
+   ;; a wiki, then PATCH content with a payload-bearing text node. Read-back
+   ;; goes through the same GET that all docs share.
+   {:label "PATCH /api/documents/:id/content (TipTap text)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id/content"
+    :path-template "/api/documents/__ID__/content"
+    :document-type "wiki"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "wiki" :title "shipshapesec-seed-content"}}
+    :body-template {:content tiptap-text-template}
+    :fields [:text]
+    :field-paths {:text tiptap-text-path}
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+
+   ;; ------ UPDATE: sprint convenience fields (hypothesis, plan) ----------
+   ;; updateDocumentSchema accepts both at the top level; server stores both
+   ;; under properties.plan and returns them flattened on GET.
+   {:label "PATCH /api/documents/:id (sprint, hypothesis)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id"
+    :path-template "/api/documents/__ID__"
+    :document-type "sprint"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "sprint" :title "shipshapesec-seed-sprint-hyp"}}
+    :body-template {:hypothesis ""}
+    :fields [:hypothesis]
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "PATCH /api/documents/:id (sprint, plan)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id"
+    :path-template "/api/documents/__ID__"
+    :document-type "sprint"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "sprint" :title "shipshapesec-seed-sprint-plan"}}
+    :body-template {:plan ""}
+    :fields [:plan]
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+
+   ;; ------ UPDATE: project design_review_notes (Zod capped at 2000 chars)
+   ;; Zod max-length means 1MB-class length probes will be rejected, which
+   ;; is the right answer; the XSS probe still exercises encoding on read.
+   {:label "PATCH /api/documents/:id (project, design_review_notes)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id"
+    :path-template "/api/documents/__ID__"
+    :document-type "project"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "project" :title "shipshapesec-seed-project-drn"}}
+    :body-template {:design_review_notes ""}
+    :fields [:design_review_notes]
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+
+   ;; ------ UPDATE: issue rejection_reason (Zod capped at 1000 chars) -----
+   {:label "PATCH /api/documents/:id (issue, rejection_reason)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id"
+    :path-template "/api/documents/__ID__"
+    :document-type "issue"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "issue" :title "shipshapesec-seed-issue-rej"}}
+    :body-template {:rejection_reason ""}
+    :fields [:rejection_reason]
+    :skipped {}
+    :readback {:method :get :path "/api/documents/"}}
+
+   {:label "PATCH /api/issues/:id (title)"
     :kind :update
     :method :patch
     :path "/api/issues/:id"
@@ -273,6 +386,20 @@
     (vector? template) (mapv #(substitute-payload % payload) template)
     :else template))
 
+(defn field-path
+  "Resolves the `assoc-in` path for `field` within `endpoint`'s body-template.
+   Defaults to `[field]` (top-level) when `:field-paths` does not list it."
+  [endpoint field]
+  (get-in endpoint [:field-paths field] [field]))
+
+(defn place-payload
+  "Returns `(:body-template endpoint)` with the placeholder `\"__PAYLOAD__\"`
+   inserted at the resolved field path. Subsequent `substitute-payload`
+   passes will replace the placeholder with the actual payload value. Kept
+   as a named helper because both the stored-XSS and length probes need it."
+  [endpoint field]
+  (assoc-in (:body-template endpoint) (field-path endpoint field) "__PAYLOAD__"))
+
 (defn body-excerpt
   "Returns an excerpt of `body` for evidence, capped at `body-excerpt-chars`."
   [body]
@@ -387,7 +514,7 @@
                    (for [field (:fields endpoint)
                          payload xss-payloads]
                      (p/let [body (substitute-payload
-                                   (assoc (:body-template endpoint) field "__PAYLOAD__")
+                                   (place-payload endpoint field)
                                    payload)
                              outcome (exercise-write! target jar endpoint body)]
                        {:field field :payload payload :outcome outcome})))]
@@ -633,7 +760,7 @@
                    (for [field (:fields endpoint)
                          size length-sizes]
                      (p/let [body (substitute-payload
-                                   (assoc (:body-template endpoint) field "__PAYLOAD__")
+                                   (place-payload endpoint field)
                                    (build-string size))
                              outcome (exercise-write! target jar endpoint body)]
                        {:field field :size size :resp (:create outcome)})))]
