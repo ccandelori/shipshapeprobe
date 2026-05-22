@@ -3,6 +3,7 @@
             [clojure.test :as t :refer [deftest is testing async run-tests]]
             [promesa.core :as p]
             [shipshape.finding :as f]
+            [shipshape.http :as http]
             [shipshape.tui.browser :as browser]
             [shipshape.tui.runner :as runner]
             ["node:fs" :as fs]
@@ -139,6 +140,97 @@
           (p/catch (fn [e]
                      (is (nil? e) "promise should not reject")))
           (p/finally (fn [_ _] (rm-rf dir) (done)))))))
+
+(defn- fake-response
+  [{:keys [status url headers body]
+    :or {status 200 headers {} body ""}}]
+  (let [hdrs (js/Headers. (clj->js headers))]
+    #js {:status status
+         :url url
+         :headers hdrs
+         :text (fn [] (p/resolved body))}))
+
+(defn- with-fetch-script [responder body-fn]
+  (let [prev (http/set-fetch!
+              (fn [url opts]
+                (p/resolved (fake-response (assoc (responder url opts)
+                                                  :url url)))))]
+    (-> (p/do! (body-fn))
+        (p/finally (fn [_ _] (http/set-fetch! prev))))))
+
+(deftest bootstrap-injects-session-into-probe-config
+  (async done
+    (let [dir (tmp-dir)
+          captured (atom nil)
+          capture-probe (with-meta
+                          (fn [cfg] (reset! captured cfg) (p/resolved []))
+                          {:probe-name :capture})]
+      (-> (with-fetch-script
+            (fn [url _opts]
+              (cond
+                (str/includes? url "/api/csrf-token")
+                {:status 200
+                 :headers {"set-cookie" ["x-csrf-token=abc; Path=/"]}
+                 :body "{\"token\":\"abc\"}"}
+
+                (str/includes? url "/api/auth/login")
+                {:status 200
+                 :headers {"set-cookie" ["session_id=tok-xyz; Path=/"]}
+                 :body "{\"user\":{\"id\":\"u-1\"}}"}
+
+                :else {:status 200 :body ""}))
+            #(with-captured-stdout
+               (fn []
+                 (runner/run-headless
+                  {:out dir :target "http://api.test"}
+                  [capture-probe]))))
+          (p/then (fn [_]
+                    (let [cfg @captured]
+                      (testing "probe receives the original :target"
+                        (is (= "http://api.test" (:target cfg))))
+                      (testing "shared session jar is injected"
+                        (is (some? (:session-jar cfg)))
+                        (is (some? (get-in @(:session-jar cfg)
+                                           ["api.test" "session_id"]))))
+                      (testing "formatted Cookie header is injected"
+                        (is (re-find #"session_id=tok-xyz"
+                                     (or (:session-cookie cfg) "")))))))
+          (p/catch (fn [e]
+                     (is (nil? e) (str "runner rejected: " e))))
+          (p/finally (fn [_ _] (rm-rf dir) (done)))))))
+
+(deftest bootstrap-failure-warns-and-still-runs-probes
+  (async done
+    (let [dir (tmp-dir)
+          captured (atom nil)
+          orig-err (.-write js/process.stderr)
+          err-buf (atom "")
+          capture-probe (with-meta
+                          (fn [cfg] (reset! captured cfg) (p/resolved []))
+                          {:probe-name :capture})]
+      (set! (.-write js/process.stderr)
+            (fn [chunk & _] (swap! err-buf str chunk) true))
+      (-> (with-fetch-script
+            (fn [_url _opts]
+              {:status 503 :body "down"})
+            #(with-captured-stdout
+               (fn []
+                 (runner/run-headless
+                  {:out dir :target "http://api.test"}
+                  [capture-probe]))))
+          (p/then (fn [_]
+                    (testing "probe still runs with the original config"
+                      (is (some? @captured))
+                      (is (nil? (:session-jar @captured))))
+                    (testing "stderr carries a bootstrap-failed warning"
+                      (is (re-find #"shared-session bootstrap failed"
+                                   @err-buf)))))
+          (p/catch (fn [e]
+                     (is (nil? e) (str "runner rejected: " e))))
+          (p/finally (fn [_ _]
+                       (set! (.-write js/process.stderr) orig-err)
+                       (rm-rf dir)
+                       (done)))))))
 
 (deftest run-tui-exists
   (testing "run-tui is a public 2-arity entry point"

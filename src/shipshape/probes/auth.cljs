@@ -66,6 +66,34 @@
        :csrf-token csrf-token
        :error (:error resp)})))
 
+(defn bootstrap-session!
+  "Runs a single shared login against `(:target config)` and returns a
+   promise of `{:ok? :session-jar :session-cookie :csrf-token :error}`.
+
+   `:session-jar` is the populated cookie jar atom; `:session-cookie` is
+   the formatted `Cookie` request-header string for the target host. Both
+   are nil on failure. The orchestrator calls this once before running
+   probes in parallel so each probe can reuse the cookie instead of
+   re-bootstrapping (which would also burn Ship's `/api/auth/login`
+   rate-limit budget)."
+  [config]
+  (p/let [target (:target config)
+          creds (resolve-creds config)
+          login (login! target creds)]
+    (if (:ok login)
+      {:ok? true
+       :session-jar (:jar login)
+       :session-cookie (http/jar->cookie-header (:jar login) target)
+       :csrf-token (:csrf-token login)
+       :error nil}
+      {:ok? false
+       :session-jar nil
+       :session-cookie nil
+       :csrf-token nil
+       :error {:status (:status login)
+               :body (:body login)
+               :network-error (:error login)}})))
+
 (defn shannon-entropy
   "Returns the per-character Shannon entropy of a string in bits/char.
    Empty string returns 0."

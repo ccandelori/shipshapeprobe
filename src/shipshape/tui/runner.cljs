@@ -21,11 +21,42 @@
    helpers."
   (:require [clojure.string :as str]
             [promesa.core :as p]
+            [shipshape.probes.auth :as auth]
             [shipshape.report.json :as report-json]
             [shipshape.report.markdown :as report-md]
             [shipshape.severity :as sev]
             [shipshape.tui.browser :as browser]
             [shipshape.tui.dashboard :as dashboard]))
+
+(defn- warn! [msg]
+  (.write js/process.stderr (str msg "\n")))
+
+(defn- bootstrap-shared-session!
+  "Performs a one-time login so downstream probes can share a single
+   cookie jar instead of each running their own /api/auth/login burst
+   (which both wastes time and burns Ship's brute-force rate-limit
+   budget). Returns a promise of the config map, augmented with
+   `:session-jar` + `:session-cookie` on success or left untouched on
+   failure (probes that need a session will then fall back to their own
+   bootstrap and report the failure in their own findings)."
+  [config]
+  (if (str/blank? (:target config))
+    (p/resolved config)
+    (-> (auth/bootstrap-session! config)
+        (p/then (fn [{:keys [ok? session-jar session-cookie error]}]
+                  (if ok?
+                    (assoc config
+                           :session-jar session-jar
+                           :session-cookie session-cookie)
+                    (do (warn! (str "shared-session bootstrap failed; "
+                                    "probes will run unauthenticated. "
+                                    "error=" (pr-str error)))
+                        config))))
+        (p/catch (fn [e]
+                   (warn! (str "shared-session bootstrap threw: "
+                               (some-> e .-message)
+                               " — probes will run unauthenticated."))
+                   config)))))
 
 (defn- probe-label
   "Returns the keyword label for a probe-fn, falling back to `:probe-N` for
@@ -94,22 +125,25 @@
    resolved file paths, and resolves with `{:findings :exit-code}`."
   [config probe-fns]
   (let [aggregate (atom [])]
-    (-> (p/all
-         (map-indexed
-          (fn [idx pf]
-            (p/then (safe-probe config pf idx)
-                    (fn [{:keys [probe-name findings error]}]
-                      (when error
-                        (binding [*out* *err*]
-                          (println (str "probe " (name probe-name)
-                                        " errored: "
-                                        (some-> error .-message)))))
-                      (doseq [f findings]
-                        (println (format-stream-line
-                                  {:probe-name probe-name :finding f})))
-                      (swap! aggregate into findings)
-                      probe-name)))
-          probe-fns))
+    (-> (bootstrap-shared-session! config)
+        (p/then
+         (fn [config']
+           (p/all
+            (map-indexed
+             (fn [idx pf]
+               (p/then (safe-probe config' pf idx)
+                       (fn [{:keys [probe-name findings error]}]
+                         (when error
+                           (binding [*out* *err*]
+                             (println (str "probe " (name probe-name)
+                                           " errored: "
+                                           (some-> error .-message)))))
+                         (doseq [f findings]
+                           (println (format-stream-line
+                                     {:probe-name probe-name :finding f})))
+                         (swap! aggregate into findings)
+                         probe-name)))
+             probe-fns))))
         (p/then (fn [_]
                   (let [findings @aggregate
                         {:keys [json md]} (write-reports! findings (:out config))
@@ -224,7 +258,9 @@
                               :probes (describe-probes probe-fns)
                               :latest-finding nil})]
              (dashboard/render! widgets @state)
-             (-> (run-dashboard-phase config probe-fns state widgets)
+             (-> (bootstrap-shared-session! config)
+                 (p/then (fn [config']
+                           (run-dashboard-phase config' probe-fns state widgets)))
                  (p/then (fn [findings]
                            (let [_ (write-reports! findings (:out config))
                                  summary (summarize findings)]

@@ -569,36 +569,46 @@
     (zero? (:status login-result)) "no response"
     :else (str "HTTP " (:status login-result))))
 
+(defn- run-families! [target jar]
+  (let [ctx {:target target :jar jar}]
+    (p/let [stored (safely! "test-xss-stored" #(test-xss-stored! ctx))
+            reflected (safely! "test-xss-reflected" #(test-xss-reflected! ctx))
+            sqli (safely! "test-sqli" #(test-sqli! ctx))
+            length (safely! "test-length" #(test-length! ctx))]
+      (vec (concat stored reflected sqli length)))))
+
 (defn run-probe
   "Public entrypoint. Returns a Promise resolving to a seq of finding maps.
 
    Behaviour:
-     1. Attempt login via `auth/login!`.
-     2. On failure: emit one :info bootstrap finding, then run the read-only
-        reflected-XSS and SQLi probes (write probes require a session).
-     3. On success: run all four families with the authenticated jar.
+     1. If the orchestrator pre-bootstrapped a `:session-jar`, reuse it
+        directly (no extra /api/auth/login traffic — important because
+        Ship enforces 5/15min on the login endpoint).
+     2. Otherwise, attempt our own login via `auth/login!`. On failure,
+        emit one :info bootstrap finding, then run the families with a
+        nil jar (write probes will produce errors-as-findings via the
+        safely! wrapper).
 
-   `config` keys consumed: `:target`, `:login`."
+   `config` keys consumed: `:target`, `:login`, `:session-jar`."
   [config]
   (let [target (:target config)
-        creds (auth/resolve-creds config)]
-    (-> (auth/login! target creds)
-        (p/then
-         (fn [login]
-           (let [ok? (:ok login)
-                 jar (when ok? (:jar login))
-                 ctx {:target target :jar jar}]
-             (p/let [bootstrap (if ok?
-                                 []
-                                 [(bootstrap-skip-finding
-                                   target
-                                   (login-failure-reason login))])
-                     stored (safely! "test-xss-stored" #(test-xss-stored! ctx))
-                     reflected (safely! "test-xss-reflected" #(test-xss-reflected! ctx))
-                     sqli (safely! "test-sqli" #(test-sqli! ctx))
-                     length (safely! "test-length" #(test-length! ctx))]
-               (vec (concat bootstrap stored reflected sqli length))))))
-        (p/catch
-         (fn [e]
-           [(bootstrap-skip-finding target
-                                    (str "exception: " (.-message e)))])))))
+        shared-jar (:session-jar config)]
+    (if shared-jar
+      (run-families! target shared-jar)
+      (let [creds (auth/resolve-creds config)]
+        (-> (auth/login! target creds)
+            (p/then
+             (fn [login]
+               (let [ok? (:ok login)
+                     jar (when ok? (:jar login))]
+                 (p/let [bootstrap (if ok?
+                                     []
+                                     [(bootstrap-skip-finding
+                                       target
+                                       (login-failure-reason login))])
+                         core (run-families! target jar)]
+                   (vec (concat bootstrap core))))))
+            (p/catch
+             (fn [e]
+               [(bootstrap-skip-finding target
+                                       (str "exception: " (.-message e)))])))))))
