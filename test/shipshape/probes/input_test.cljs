@@ -180,8 +180,8 @@
                               iss-hits (filter
                                         #(= "/api/issues" (:endpoint %))
                                         findings)]
-                          (is (= (count input/xss-payloads) (count doc-hits))
-                              "one finding per XSS payload reflected from /api/documents")
+                          (is (= (* 6 (count input/xss-payloads)) (count doc-hits))
+                              "one finding per XSS payload per document_type variant (6 types)")
                           (is (empty? iss-hits)
                               "escaped read-back must not produce a finding")
                           (is (every? #(= :high (:severity %)) doc-hits))
@@ -380,10 +380,11 @@
                               iss-hits (filter
                                         #(= "/api/issues" (:endpoint %))
                                         findings)]
-                          (is (= 1 (count doc-hits))
-                              "only the 1MB size should fire the low-severity 'accepted' finding")
-                          (is (= :low (:severity (first doc-hits))))
-                          (is (= 1048576 (get-in (first doc-hits) [:evidence :size])))
+                          (is (= 6 (count doc-hits))
+                              "6 document_type variants each fire the 1MB 'accepted' finding")
+                          (is (every? #(= :low (:severity %)) doc-hits))
+                          (is (every? #(= 1048576 (get-in % [:evidence :size]))
+                                      doc-hits))
                           (is (empty? iss-hits)
                               "400 rejection must not fire any finding"))
                         (done)))
@@ -424,8 +425,12 @@
     (with-script
       (concat
        (login-script-real)
-       ;; Clean server: rejects oversize POSTs, returns escaped JSON, no SQL errors.
-       [{:match (fn [r] (and (= (:method r) "POST") (str/includes? (:url r) "/api/")))
+       ;; Clean server: rejects oversize POST/PATCH bodies, returns escaped JSON,
+       ;; no SQL errors. The size check MUST cover PATCH too, otherwise UPDATE
+       ;; flows would hit the readback match below and the 1MB body would look
+       ;; "accepted" to the length probe.
+       [{:match (fn [r] (and (contains? #{"POST" "PATCH"} (:method r))
+                             (str/includes? (:url r) "/api/")))
          :respond (fn [r]
                     (let [size (count (or (:body r) ""))]
                       (if (> size 5000)

@@ -15,26 +15,123 @@
 ;; a reason). Read-only entries are query-parameter reflection surfaces.
 ;; Skipped fields here means "probed structurally elsewhere or not user-facing".
 
+;; ---------------------------------------------------------------------------
+;; Writable endpoints.
+;;
+;; Each entry is one (method,path,kind) tuple. CREATE entries POST a body
+;; with the payload substituted into :fields. UPDATE entries first POST a
+;; clean :seed body to obtain an id, then send the payload-laden body via
+;; the entry's verb (PATCH) to the seeded :path-template, then GET the
+;; readback. The coverage table below the probe explains the matrix.
+
 (def writable-endpoints
   "Endpoints that accept user-controlled write payloads. Used for stored-XSS
    and length probes. :fields are tested verbatim, :skipped are documented
    exclusions."
-  [{:path "/api/documents"
+  [;; ------ CREATE paths: 6 document_type variants on POST /api/documents ----
+   ;; Each variant exercises the same createDocumentSchema but lands the row
+   ;; in a different document_type bucket, which downstream extraction logic
+   ;; (sprint hypothesis, project goals, etc.) keys off. Title is the only
+   ;; user-controlled scalar in the base body, so it is the only field the
+   ;; payload subs into; type-specific JSONB fields are out of scope here.
+   {:label "POST /api/documents (wiki)"
+    :kind :create
     :method :post
-    :body-template {:document_type "wiki"
-                    :title "__PAYLOAD__"
-                    :content nil}
+    :path "/api/documents"
+    :document-type "wiki"
+    :body-template {:document_type "wiki" :title "__PAYLOAD__"}
     :fields [:title]
     :skipped {:document_type "enum-validated by Zod (createDocumentSchema)"
               :properties "JSONB free-form; covered indirectly via title"
               :content "TipTap JSON; structural, not a single user string"}
     :readback {:method :get :path "/api/documents/"}}
-   {:path "/api/issues"
+   {:label "POST /api/documents (issue)"
+    :kind :create
     :method :post
+    :path "/api/documents"
+    :document-type "issue"
+    :body-template {:document_type "issue" :title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "issue-specific JSONB (state/priority/estimate); opaque to single-string probe"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "POST /api/documents (program)"
+    :kind :create
+    :method :post
+    :path "/api/documents"
+    :document-type "program"
+    :body-template {:document_type "program" :title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "RACI ids (accountable_id/consulted_ids/informed_ids) are UUIDs, not strings"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "POST /api/documents (project)"
+    :kind :create
+    :method :post
+    :path "/api/documents"
+    :document-type "project"
+    :body-template {:document_type "project" :title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "ICE scoring (impact/confidence/ease) are bounded ints; design_review_notes is capped at 2000 chars by Zod"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "POST /api/documents (sprint)"
+    :kind :create
+    :method :post
+    :path "/api/documents"
+    :document-type "sprint"
+    :body-template {:document_type "sprint" :title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:hypothesis "string field, but stored on properties; covered structurally by title"
+              :plan "alias for hypothesis"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "POST /api/documents (person)"
+    :kind :create
+    :method :post
+    :path "/api/documents"
+    :document-type "person"
+    :body-template {:document_type "person" :title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "person attributes live in JSONB; opaque to single-string probe"}
+    :readback {:method :get :path "/api/documents/"}}
+
+   ;; ------ CREATE: legacy /api/issues path (Ship has both surfaces) --------
+   {:label "POST /api/issues"
+    :kind :create
+    :method :post
+    :path "/api/issues"
     :body-template {:title "__PAYLOAD__"}
     :fields [:title]
     :skipped {:properties "JSONB free-form, opaque"
               :description "stored in TipTap content via /content endpoint, not POST body"}
+    :readback {:method :get :path "/api/issues/"}}
+
+   ;; ------ UPDATE paths: PATCH on a freshly-seeded doc --------------------
+   ;; updateDocumentSchema differs from createDocumentSchema (looser type
+   ;; enum, accepts issue/project/sprint convenience fields). The PATCH
+   ;; surface therefore needs its own coverage.
+   {:label "PATCH /api/documents/:id (wiki)"
+    :kind :update
+    :method :patch
+    :path "/api/documents/:id"
+    :path-template "/api/documents/__ID__"
+    :document-type "wiki"
+    :seed {:method :post
+           :path "/api/documents"
+           :body {:document_type "wiki" :title "shipshapesec-seed"}}
+    :body-template {:title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:content "TipTap JSON; structural, not a single user string"
+              :design_review_notes "Zod-capped at 2000 chars; intentionally out of scope"}
+    :readback {:method :get :path "/api/documents/"}}
+   {:label "PATCH /api/issues/:id"
+    :kind :update
+    :method :patch
+    :path "/api/issues/:id"
+    :path-template "/api/issues/__ID__"
+    :seed {:method :post
+           :path "/api/issues"
+           :body {:title "shipshapesec-seed"}}
+    :body-template {:title "__PAYLOAD__"}
+    :fields [:title]
+    :skipped {:properties "JSONB free-form; opaque"}
     :readback {:method :get :path "/api/issues/"}}])
 
 (def reflected-endpoints
@@ -202,25 +299,65 @@
 ;; ---------------------------------------------------------------------------
 ;; Stored XSS (POST a writable endpoint, then read it back).
 
-(defn- create-doc-and-readback!
-  "POSTs `body` to `endpoint`, then GETs the created resource. Returns a
-   promise of {:create resp :read resp-or-nil :created-id id-or-nil}."
+(defn- parse-id-from-body [s]
+  (try
+    (some-> (js/JSON.parse (or s "null")) .-id)
+    (catch :default _ nil)))
+
+(defn- post-and-readback!
+  "CREATE flow: POST `body` to the endpoint, capture id, GET readback.
+   Returns {:create resp :read resp :created-id id}."
   [target jar endpoint body]
   (p/let [create (http/request {:method (:method endpoint)
                                 :url (str target (:path endpoint))
                                 :cookie-jar jar
                                 :body body
                                 :timeout-ms request-timeout-ms})
-          created-id (try
-                       (let [parsed (js/JSON.parse (or (:body create) "null"))]
-                         (some-> parsed .-id))
-                       (catch :default _ nil))
+          created-id (parse-id-from-body (:body create))
           read (when (and created-id (:readback endpoint))
                  (http/request {:method (-> endpoint :readback :method)
                                 :url (str target (-> endpoint :readback :path) created-id)
                                 :cookie-jar jar
                                 :timeout-ms request-timeout-ms}))]
     {:create create :read read :created-id created-id}))
+
+(defn- seed-patch-readback!
+  "UPDATE flow: POST a clean :seed body to mint an id, send `body` via the
+   endpoint's verb against the seeded id, then GET the readback. The :create
+   slot in the returned map points to the PATCH response so downstream
+   length-finding helpers (which inspect :create status) still work."
+  [target jar endpoint body]
+  (let [seed-cfg (:seed endpoint)]
+    (p/let [seed-resp (http/request {:method (:method seed-cfg)
+                                     :url (str target (:path seed-cfg))
+                                     :cookie-jar jar
+                                     :body (:body seed-cfg)
+                                     :timeout-ms request-timeout-ms})
+            seeded-id (parse-id-from-body (:body seed-resp))
+            update-resp (when seeded-id
+                          (http/request
+                           {:method (:method endpoint)
+                            :url (str target
+                                      (str/replace (:path-template endpoint)
+                                                   "__ID__" seeded-id))
+                            :cookie-jar jar
+                            :body body
+                            :timeout-ms request-timeout-ms}))
+            read (when (and seeded-id (:readback endpoint))
+                   (http/request {:method (-> endpoint :readback :method)
+                                  :url (str target (-> endpoint :readback :path) seeded-id)
+                                  :cookie-jar jar
+                                  :timeout-ms request-timeout-ms}))]
+      {:create update-resp :read read :created-id seeded-id :seed seed-resp})))
+
+(defn- exercise-write!
+  "Dispatches on (:kind endpoint). CREATE entries hit `post-and-readback!`,
+   UPDATE entries hit `seed-patch-readback!`. The returned shape is uniform
+   so the finding builders below don't care which flavour ran."
+  [target jar endpoint body]
+  (case (:kind endpoint)
+    :update (seed-patch-readback! target jar endpoint body)
+    (post-and-readback! target jar endpoint body)))
 
 (defn- stored-xss-finding [endpoint field payload result]
   (f/make-finding
@@ -252,7 +389,7 @@
                      (p/let [body (substitute-payload
                                    (assoc (:body-template endpoint) field "__PAYLOAD__")
                                    payload)
-                             outcome (create-doc-and-readback! target jar endpoint body)]
+                             outcome (exercise-write! target jar endpoint body)]
                        {:field field :payload payload :outcome outcome})))]
     (->> results
          (filter (fn [{:keys [outcome payload]}]
@@ -498,13 +635,8 @@
                      (p/let [body (substitute-payload
                                    (assoc (:body-template endpoint) field "__PAYLOAD__")
                                    (build-string size))
-                             resp (http/request
-                                   {:method (:method endpoint)
-                                    :url (str target (:path endpoint))
-                                    :cookie-jar jar
-                                    :body body
-                                    :timeout-ms request-timeout-ms})]
-                       {:field field :size size :resp resp})))]
+                             outcome (exercise-write! target jar endpoint body)]
+                       {:field field :size size :resp (:create outcome)})))]
     (->> results
          (mapcat (fn [{:keys [field size resp]}]
                    (cond

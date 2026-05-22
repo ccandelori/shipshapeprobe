@@ -134,6 +134,33 @@ gone.
 - Stored-XSS, SQLi, and length-validation tests passed against the
   endpoints the probe covers (`/api/documents`, `/api/issues`).
 
+#### Input probe coverage matrix (after Fix 05)
+
+The writable surface is now exercised across every `document_type`
+accepted by `createDocumentSchema`, and against `updateDocumentSchema`
+via the PATCH paths. Each row runs the stored-XSS payload set
+(5 payloads × :title) and the length progression (10 KB → 100 KB → 1 MB
+on :title).
+
+| Surface                          | Verb  | Doc type | Fields probed | Skipped (reason) |
+|----------------------------------|-------|----------|---------------|------------------|
+| `/api/documents`                 | POST  | wiki     | title         | document_type (Zod-enum); properties (JSONB free-form); content (TipTap JSON) |
+| `/api/documents`                 | POST  | issue    | title         | properties (state/priority/estimate JSONB, opaque to single-string probe) |
+| `/api/documents`                 | POST  | program  | title         | properties (RACI ids are UUIDs, not strings) |
+| `/api/documents`                 | POST  | project  | title         | properties (ICE ints are bounded; design_review_notes capped at 2000 by Zod) |
+| `/api/documents`                 | POST  | sprint   | title         | hypothesis/plan (string but stored on properties; covered structurally) |
+| `/api/documents`                 | POST  | person   | title         | properties (JSONB free-form, opaque) |
+| `/api/issues`                    | POST  | —        | title         | properties (JSONB); description (TipTap, posted via /content endpoint) |
+| `/api/documents/:id`             | PATCH | wiki     | title         | content (TipTap); design_review_notes (Zod-capped at 2000) |
+| `/api/issues/:id`                | PATCH | —        | title         | properties (JSONB) |
+
+UPDATE rows are seed-then-patch-then-readback: the probe POSTs a clean
+`shipshapesec-seed` body to mint an id, fires the payload-laden body via
+PATCH against that id, then GETs the readback to look for un-encoded
+reflection. The skipped fields are documented inline in
+`src/shipshape/probes/input.cljs` (`writable-endpoints`) so future
+expansion can pick them up without re-discovering the rationale.
+
 ### Dependency Vulnerabilities
 
 - `pnpm audit` (Ship is pnpm) reports 31 distinct high+critical
