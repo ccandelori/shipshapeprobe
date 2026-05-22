@@ -5,9 +5,15 @@
             [shipshape.http :as http]))
 
 ;; Ship's seed.ts hard-codes `password: admin123` for every seeded user
-;; (api/src/db/seed.ts line 103). `dev@ship.local` is the super-admin.
+;; (api/src/db/seed.ts line 103). `dev@ship.local` is the super-admin;
+;; `alice.chen@ship.local` is a regular workspace member — needed so the
+;; privilege-escalation probe can distinguish "admin route accidentally
+;; exposed" from "super-admin legitimately allowed in".
 (def ^:private default-creds
   {:email "dev@ship.local" :password "admin123"})
+
+(def ^:private default-non-admin-creds
+  {:email "alice.chen@ship.local" :password "admin123"})
 
 (defn parse-login-flag
   "Parses a --login \"email:password\" string into creds, or returns nil if
@@ -22,6 +28,10 @@
 (defn resolve-creds [config]
   (or (parse-login-flag (:login config))
       default-creds))
+
+(defn resolve-non-admin-creds [config]
+  (or (parse-login-flag (:non-admin-login config))
+      default-non-admin-creds))
 
 (defn- bootstrap-csrf!
   "GETs `/api/csrf-token` against `target`, populates `jar` with the
@@ -66,20 +76,12 @@
        :csrf-token csrf-token
        :error (:error resp)})))
 
-(defn bootstrap-session!
-  "Runs a single shared login against `(:target config)` and returns a
-   promise of `{:ok? :session-jar :session-cookie :csrf-token :error}`.
-
-   `:session-jar` is the populated cookie jar atom; `:session-cookie` is
-   the formatted `Cookie` request-header string for the target host. Both
-   are nil on failure. The orchestrator calls this once before running
-   probes in parallel so each probe can reuse the cookie instead of
-   re-bootstrapping (which would also burn Ship's `/api/auth/login`
-   rate-limit budget)."
-  [config]
-  (p/let [target (:target config)
-          creds (resolve-creds config)
-          login (login! target creds)]
+(defn- bootstrap-with-creds!
+  "Internal: runs `login!` and shapes the result into a session-bootstrap
+   map. Shared by the admin and non-admin bootstrap entry points so they
+   stay in lockstep on shape and failure semantics."
+  [target creds]
+  (p/let [login (login! target creds)]
     (if (:ok login)
       {:ok? true
        :session-jar (:jar login)
@@ -93,6 +95,27 @@
        :error {:status (:status login)
                :body (:body login)
                :network-error (:error login)}})))
+
+(defn bootstrap-session!
+  "Runs a single shared admin login against `(:target config)` and returns
+   a promise of `{:ok? :session-jar :session-cookie :csrf-token :error}`.
+
+   `:session-jar` is the populated cookie jar atom; `:session-cookie` is
+   the formatted `Cookie` request-header string for the target host. Both
+   are nil on failure. The orchestrator calls this once before running
+   probes in parallel so each probe can reuse the cookie instead of
+   re-bootstrapping (which would also burn Ship's `/api/auth/login`
+   rate-limit budget)."
+  [config]
+  (bootstrap-with-creds! (:target config) (resolve-creds config)))
+
+(defn bootstrap-non-admin-session!
+  "Like `bootstrap-session!` but logs in as a regular workspace member so
+   the privilege-escalation probe can test the admin boundary from below.
+   Without this, hitting /api/admin/* with the super-admin session always
+   succeeds and produces a CRITICAL false positive."
+  [config]
+  (bootstrap-with-creds! (:target config) (resolve-non-admin-creds config)))
 
 (defn shannon-entropy
   "Returns the per-character Shannon entropy of a string in bits/char.
@@ -362,19 +385,37 @@
 (def ^:private random-uuid-str
   "00000000-0000-4000-8000-000000000000")
 
+(defn- privesc-skip-finding [target]
+  (f/make-finding
+   {:category :auth
+    :endpoint "/api/admin/users"
+    :title "Privilege-escalation tests skipped (no non-admin session)"
+    :severity :info
+    :description (str "Skipped IDOR + admin-route checks against " target
+                      " because no non-admin session was available. Running these "
+                      "with a super-admin session would surface false positives "
+                      "(super-admin legitimately reaches /api/admin/*).")
+    :repro ["Re-run with --non-admin-login email:password"
+            "Or seed Ship so the default non-admin user (alice.chen@ship.local) exists"]
+    :recommendation "Provide a non-admin session via --non-admin-login or seed a regular user so the privilege boundary can be tested."}))
+
 (defn test-privilege-escalation
   "Probes for IDOR (random document UUID fetched with a regular session) and
    admin-only paths reachable as a non-admin. Requires `ctx` to carry an
-   authenticated `:jar`. Returns a promise of a finding-vector."
-  [{:keys [target jar]}]
-  (when jar
+   authenticated `:non-admin-jar` — using the admin/super-admin jar instead
+   would falsely flag /api/admin/* as exposed. Emits an :info skip finding
+   when no non-admin session is available. Returns a promise of a
+   finding-vector."
+  [{:keys [target non-admin-jar]}]
+  (if-not non-admin-jar
+    (p/resolved [(privesc-skip-finding target)])
     (p/let [idor (http/request {:method :get
                                 :url (str target "/api/documents/" random-uuid-str)
-                                :cookie-jar jar
+                                :cookie-jar non-admin-jar
                                 :timeout-ms 5000})
             admin-list (http/request {:method :get
                                       :url (str target "/api/admin/users")
-                                      :cookie-jar jar
+                                      :cookie-jar non-admin-jar
                                       :timeout-ms 5000})]
       (cond-> []
         (ok-2xx? idor)
@@ -445,6 +486,7 @@
                                    :else (str "HTTP " (:status login))))]
              (let [ctx {:target target
                         :jar (:jar login)
+                        :non-admin-jar (:non-admin-session-jar config)
                         :token-cookie (:token-cookie login)
                         :token-value (get-in login [:token-cookie :value])}]
                (p/let [weak (or (test-weak-tokens ctx) [])

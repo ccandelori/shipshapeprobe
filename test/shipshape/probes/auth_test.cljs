@@ -97,7 +97,11 @@
 
   (testing "resolve-creds defaults to seeded dev user"
     (is (= "dev@ship.local" (:email (auth/resolve-creds {}))))
-    (is (= "p" (:password (auth/resolve-creds {:login "u:p"}))))))
+    (is (= "p" (:password (auth/resolve-creds {:login "u:p"})))))
+
+  (testing "resolve-non-admin-creds defaults to seeded alice user"
+    (is (= "alice.chen@ship.local" (:email (auth/resolve-non-admin-creds {}))))
+    (is (= "non@x" (:email (auth/resolve-non-admin-creds {:non-admin-login "non@x:pw"}))))))
 
 (deftest test-weak-tokens-flags-low-entropy
   (let [findings (auth/test-weak-tokens
@@ -208,7 +212,7 @@
          {:match (fn [r] (str/includes? (:url r) "/api/admin/users"))
           :respond {:status 403 :body "forbidden"}}]
         (fn []
-          (-> (auth/test-privilege-escalation {:target "http://api.test" :jar jar})
+          (-> (auth/test-privilege-escalation {:target "http://api.test" :non-admin-jar jar})
               (p/then (fn [findings]
                         (is (valid-findings? findings))
                         (let [idor (first (filter #(re-find #"IDOR" (:title %)) findings))]
@@ -228,7 +232,7 @@
          {:match (fn [r] (str/includes? (:url r) "/api/admin/users"))
           :respond {:status 200 :body "[]"}}]
         (fn []
-          (-> (auth/test-privilege-escalation {:target "http://api.test" :jar jar})
+          (-> (auth/test-privilege-escalation {:target "http://api.test" :non-admin-jar jar})
               (p/then (fn [findings]
                         (is (valid-findings? findings))
                         (let [adm (first (filter #(re-find #"Admin route" (:title %)) findings))]
@@ -236,6 +240,19 @@
                           (is (= :critical (:severity adm))))
                         (done)))
               (p/catch (fail-on-reject done))))))))
+
+(deftest test-privilege-escalation-skips-without-non-admin-jar
+  (async done
+    (-> (auth/test-privilege-escalation {:target "http://api.test"})
+        (p/then (fn [findings]
+                  (is (valid-findings? findings))
+                  (is (= 1 (count findings)))
+                  (let [f (first findings)]
+                    (is (= :info (:severity f)))
+                    (is (= :auth (:category f)))
+                    (is (re-find #"skipped" (:title f))))
+                  (done)))
+        (p/catch (fail-on-reject done)))))
 
 (deftest run-probe-happy-path
   (async done
@@ -247,7 +264,9 @@
        {:match (fn [_] true)
         :respond {:status 401 :body "no"}}]
       (fn []
-        (-> (auth/run-probe {:target "http://api.test" :login nil})
+        (-> (auth/run-probe {:target "http://api.test"
+                             :login nil
+                             :non-admin-session-jar (http/new-jar)})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       ;; All probe sub-tests should pass against a clean server.
@@ -287,7 +306,8 @@
        {:match (fn [_] true)
         :respond {:status 200 :body "leak"}}]
       (fn []
-        (-> (auth/run-probe {:target "http://api.test"})
+        (-> (auth/run-probe {:target "http://api.test"
+                             :non-admin-session-jar (http/new-jar)})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))

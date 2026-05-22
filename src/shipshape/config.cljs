@@ -9,10 +9,11 @@
    :out "./reports"
    :ship-dir "../ship"
    :login nil
+   :non-admin-login nil
    :help false})
 
 (def ^:private value-flags
-  #{"--target" "--ws" "--out" "--only" "--login" "--ship-dir"})
+  #{"--target" "--ws" "--out" "--only" "--login" "--non-admin-login" "--ship-dir"})
 
 (def ^:private bool-flags
   #{"--headless" "--help"})

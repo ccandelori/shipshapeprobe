@@ -188,13 +188,20 @@
                     (let [cfg @captured]
                       (testing "probe receives the original :target"
                         (is (= "http://api.test" (:target cfg))))
-                      (testing "shared session jar is injected"
+                      (testing "shared admin session jar is injected"
                         (is (some? (:session-jar cfg)))
                         (is (some? (get-in @(:session-jar cfg)
                                            ["api.test" "session_id"]))))
-                      (testing "formatted Cookie header is injected"
+                      (testing "formatted admin Cookie header is injected"
                         (is (re-find #"session_id=tok-xyz"
-                                     (or (:session-cookie cfg) "")))))))
+                                     (or (:session-cookie cfg) ""))))
+                      (testing "non-admin session jar is injected"
+                        (is (some? (:non-admin-session-jar cfg)))
+                        (is (some? (get-in @(:non-admin-session-jar cfg)
+                                           ["api.test" "session_id"]))))
+                      (testing "non-admin Cookie header is injected"
+                        (is (re-find #"session_id=tok-xyz"
+                                     (or (:non-admin-session-cookie cfg) "")))))))
           (p/catch (fn [e]
                      (is (nil? e) (str "runner rejected: " e))))
           (p/finally (fn [_ _] (rm-rf dir) (done)))))))
@@ -221,9 +228,12 @@
           (p/then (fn [_]
                     (testing "probe still runs with the original config"
                       (is (some? @captured))
-                      (is (nil? (:session-jar @captured))))
-                    (testing "stderr carries a bootstrap-failed warning"
+                      (is (nil? (:session-jar @captured)))
+                      (is (nil? (:non-admin-session-jar @captured))))
+                    (testing "stderr carries both bootstrap-failed warnings"
                       (is (re-find #"shared-session bootstrap failed"
+                                   @err-buf))
+                      (is (re-find #"non-admin-session bootstrap failed"
                                    @err-buf)))))
           (p/catch (fn [e]
                      (is (nil? e) (str "runner rejected: " e))))

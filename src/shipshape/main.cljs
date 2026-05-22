@@ -18,8 +18,10 @@
   (println "                   (auth, websocket, input, deps, static-review)")
   (println "  --out DIR        Report output directory (default: ./reports)")
   (println "  --ship-dir PATH  Path to Ship repo for npm audit (default: ../ship)")
-  (println "  --login CREDS    Bootstrap login as email:password")
-  (println "  --help, -h       Show this help"))
+  (println "  --login CREDS            Bootstrap admin login as email:password")
+  (println "  --non-admin-login CREDS  Bootstrap non-admin login as email:password")
+  (println "                           (used by the privilege-escalation probe)")
+  (println "  --help, -h               Show this help"))
 
 (defn- err-println [& args]
   (binding [*out* *err*]

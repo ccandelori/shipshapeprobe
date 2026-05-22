@@ -31,27 +31,45 @@
 (defn- warn! [msg]
   (.write js/process.stderr (str msg "\n")))
 
+(defn- merge-admin-result [config {:keys [ok? session-jar session-cookie error]}]
+  (if ok?
+    (assoc config
+           :session-jar session-jar
+           :session-cookie session-cookie)
+    (do (warn! (str "shared-session bootstrap failed; "
+                    "probes will run unauthenticated. "
+                    "error=" (pr-str error)))
+        config)))
+
+(defn- merge-non-admin-result [config {:keys [ok? session-jar session-cookie error]}]
+  (if ok?
+    (assoc config
+           :non-admin-session-jar session-jar
+           :non-admin-session-cookie session-cookie)
+    (do (warn! (str "non-admin-session bootstrap failed; "
+                    "privilege-escalation probe will skip. "
+                    "error=" (pr-str error)))
+        config)))
+
 (defn- bootstrap-shared-session!
-  "Performs a one-time login so downstream probes can share a single
-   cookie jar instead of each running their own /api/auth/login burst
-   (which both wastes time and burns Ship's brute-force rate-limit
-   budget). Returns a promise of the config map, augmented with
-   `:session-jar` + `:session-cookie` on success or left untouched on
-   failure (probes that need a session will then fall back to their own
-   bootstrap and report the failure in their own findings)."
+  "Performs a one-time admin + non-admin login so downstream probes can
+   share cookie jars instead of each running their own /api/auth/login
+   burst (which both wastes time and burns Ship's brute-force rate-limit
+   budget). The non-admin session is needed for the privilege-escalation
+   probe — using the admin jar there would falsely flag /api/admin/* as
+   exposed. Returns a promise of the config map, augmented with
+   `:session-jar`/`:session-cookie` and `:non-admin-session-jar`/
+   `:non-admin-session-cookie` on success. Failures are warned about and
+   the corresponding keys are left absent so probes degrade gracefully."
   [config]
   (if (str/blank? (:target config))
     (p/resolved config)
-    (-> (auth/bootstrap-session! config)
-        (p/then (fn [{:keys [ok? session-jar session-cookie error]}]
-                  (if ok?
-                    (assoc config
-                           :session-jar session-jar
-                           :session-cookie session-cookie)
-                    (do (warn! (str "shared-session bootstrap failed; "
-                                    "probes will run unauthenticated. "
-                                    "error=" (pr-str error)))
-                        config))))
+    (-> (p/all [(auth/bootstrap-session! config)
+                (auth/bootstrap-non-admin-session! config)])
+        (p/then (fn [[admin non-admin]]
+                  (-> config
+                      (merge-admin-result admin)
+                      (merge-non-admin-result non-admin))))
         (p/catch (fn [e]
                    (warn! (str "shared-session bootstrap threw: "
                                (some-> e .-message)
