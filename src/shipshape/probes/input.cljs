@@ -191,9 +191,13 @@
          (str/includes? lb "error: ")))))
 
 (defn server-error?
-  "5xx response (excluding 503 which is a normal upstream signal)."
+  "5xx response, excluding 502/503 which are normal upstream-proxy signals."
   [status]
-  (and (number? status) (>= status 500) (<= status 599)))
+  (and (number? status)
+       (>= status 500)
+       (<= status 599)
+       (not= status 502)
+       (not= status 503)))
 
 ;; ---------------------------------------------------------------------------
 ;; Stored XSS (POST a writable endpoint, then read it back).
@@ -370,12 +374,10 @@
     :severity :high
     :description (str "Sending '" (:truthy sqli-boolean-pair)
                       "' and '" (:falsy sqli-boolean-pair)
-                      "' produced materially different responses "
-                      "(status " (:status resp-truthy) " vs "
-                      (:status resp-falsy) ", body sizes "
-                      (count (:body resp-truthy)) " vs "
-                      (count (:body resp-falsy)) "), indicating the "
-                      "predicate is evaluated server-side.")
+                      "' produced materially different response bodies "
+                      "(sizes " (count (:body resp-truthy)) " vs "
+                      (count (:body resp-falsy)) " bytes, both HTTP 200), "
+                      "indicating the predicate is evaluated server-side.")
     :repro [(str "Send " (name (:method endpoint)) " " (:path endpoint)
                  " with " (name (:param endpoint)) "=" (:truthy sqli-boolean-pair))
             (str "Send " (name (:method endpoint)) " " (:path endpoint)
@@ -384,8 +386,6 @@
     :recommendation "Use parameterised queries everywhere; never interpolate user input into SQL."
     :evidence {:truthy-payload (:truthy sqli-boolean-pair)
                :falsy-payload (:falsy sqli-boolean-pair)
-               :truthy-status (:status resp-truthy)
-               :falsy-status (:status resp-falsy)
                :truthy-size (count (:body resp-truthy))
                :falsy-size (count (:body resp-falsy))
                :truthy-excerpt (body-excerpt (:body resp-truthy))
@@ -425,13 +425,11 @@
                                (mapv #(sqli-finding-timing endpoint
                                                            (:payload %)
                                                            (:resp %))))
+          body-size-diff (Math/abs (- (count (:body truthy))
+                                      (count (:body falsy))))
           boolean-findings (if (and (= 200 (:status truthy))
                                     (= 200 (:status falsy))
-                                    (or (not= (:status truthy) (:status falsy))
-                                        (let [diff (Math/abs
-                                                    (- (count (:body truthy))
-                                                       (count (:body falsy))))]
-                                          (> diff 16))))
+                                    (> body-size-diff 16))
                              [(sqli-finding-boolean endpoint truthy falsy)]
                              [])]
     (vec (concat error-findings timing-findings boolean-findings))))

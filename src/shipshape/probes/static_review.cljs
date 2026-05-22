@@ -195,17 +195,18 @@
   [file-path contents]
   (let [lines (str/split-lines contents)]
     (->> (map-indexed vector lines)
-         (mapcat (fn [[idx line]]
-                   (keep (fn [{:keys [label regex redact?]}]
-                           (when-let [hit (re-find regex line)]
-                             (let [match (if (vector? hit) (first hit) hit)]
-                               {:file file-path
-                                :line (inc idx)
-                                :pattern label
-                                :match (if redact?
-                                         (redact-token match)
-                                         (truncate match 80))})))
-                         secret-patterns))))))
+         (keep (fn [[idx line]]
+                 (when-let [{:keys [label regex redact?]}
+                            (some (fn [p] (when (re-find (:regex p) line) p))
+                                  secret-patterns)]
+                   (let [hit (re-find regex line)
+                         match (if (vector? hit) (first hit) hit)]
+                     {:file file-path
+                      :line (inc idx)
+                      :pattern label
+                      :match (if redact?
+                               (redact-token match)
+                               (truncate match 80))})))))))
 
 ;; ---------------------------------------------------------------------------
 ;; CORS
