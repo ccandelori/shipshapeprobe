@@ -6,6 +6,8 @@
 package finding
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -54,19 +56,40 @@ func IsValidCategory(c Category) bool {
 // existing findings.json schema; do not rename.
 //
 // Required fields: Category, Title, Severity, Description.
-// ID and Timestamp are auto-filled by New if zero.
+// ID, Timestamp, and Fingerprint are auto-filled by New if zero.
 // Endpoint, Repro, Evidence, Recommendation are optional.
+//
+// Identity model:
+//   - ID is unique per run (time-based; changes every run).
+//   - Fingerprint is stable across runs — same vulnerability gets
+//     the same fingerprint each time. History/diff/suppress
+//     operate on Fingerprint, not ID.
+//   - Suppressed is set by the runner when the fingerprint matches
+//     an entry in the suppression baseline. Suppressed findings
+//     are excluded from exit-code computation.
 type Finding struct {
-	ID             string           `json:"id"`
-	Category       Category         `json:"category"`
-	Title          string           `json:"title"`
-	Severity       severity.Level   `json:"severity"`
-	Description    string           `json:"description"`
-	Timestamp      string           `json:"timestamp"`
-	Endpoint       string           `json:"endpoint,omitempty"`
-	Repro          []string         `json:"repro,omitempty"`
-	Evidence       any              `json:"evidence,omitempty"`
-	Recommendation string           `json:"recommendation,omitempty"`
+	ID             string         `json:"id"`
+	Fingerprint    string         `json:"fingerprint"`
+	Category       Category       `json:"category"`
+	Title          string         `json:"title"`
+	Severity       severity.Level `json:"severity"`
+	Description    string         `json:"description"`
+	Timestamp      string         `json:"timestamp"`
+	Endpoint       string         `json:"endpoint,omitempty"`
+	Repro          []string       `json:"repro,omitempty"`
+	Evidence       any            `json:"evidence,omitempty"`
+	Recommendation string         `json:"recommendation,omitempty"`
+	Suppressed     bool           `json:"suppressed,omitempty"`
+}
+
+// ComputeFingerprint returns the stable identity for a (category,
+// title, endpoint) tuple — first 12 hex chars of SHA1. Same input
+// → same fingerprint forever. Used to match findings across runs
+// for history diffing and suppression.
+func ComputeFingerprint(category, title, endpoint string) string {
+	h := sha1.New()
+	h.Write([]byte(category + "|" + title + "|" + endpoint))
+	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
 // ValidationError describes what's wrong with a Finding. The Missing
@@ -126,15 +149,19 @@ func NextID() string {
 	return "F-" + strconv.FormatInt(time.Now().UnixMilli(), 36) + "-" + strconv.FormatUint(n, 10)
 }
 
-// New returns a populated Finding after filling ID + Timestamp when
-// unset and validating the result. Returns the offending error
-// (typed *ValidationError) when the input is malformed.
+// New returns a populated Finding after filling ID, Timestamp, and
+// Fingerprint when unset and validating the result. Returns the
+// offending error (typed *ValidationError) when the input is
+// malformed.
 func New(f Finding) (*Finding, error) {
 	if f.ID == "" {
 		f.ID = NextID()
 	}
 	if f.Timestamp == "" {
 		f.Timestamp = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	if f.Fingerprint == "" {
+		f.Fingerprint = ComputeFingerprint(string(f.Category), f.Title, f.Endpoint)
 	}
 	if err := Validate(&f); err != nil {
 		return nil, err

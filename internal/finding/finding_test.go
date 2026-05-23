@@ -79,8 +79,45 @@ func TestNewFillsIDAndTimestamp(t *testing.T) {
 	if f.Timestamp == "" {
 		t.Error("Timestamp not populated")
 	}
+	if f.Fingerprint == "" {
+		t.Error("Fingerprint not populated")
+	}
 	if f.Severity != severity.High {
 		t.Errorf("Severity = %q; want %q", f.Severity, severity.High)
+	}
+}
+
+func TestFingerprintStableAcrossCalls(t *testing.T) {
+	in := Finding{
+		Category: CategoryDeps, Title: "Vulnerable dependency: lodash",
+		Severity: severity.High, Description: "d",
+		Endpoint: "/",
+	}
+	a, _ := New(in)
+	b, _ := New(in)
+	if a.Fingerprint != b.Fingerprint {
+		t.Errorf("fingerprints differ across runs: %q vs %q",
+			a.Fingerprint, b.Fingerprint)
+	}
+	if len(a.Fingerprint) != 12 {
+		t.Errorf("fingerprint should be 12 hex chars; got %q (%d)",
+			a.Fingerprint, len(a.Fingerprint))
+	}
+	// ID is time-based, expected to differ.
+	if a.ID == b.ID {
+		t.Errorf("IDs should differ across runs but matched: %q", a.ID)
+	}
+}
+
+func TestFingerprintDependsOnFields(t *testing.T) {
+	a := ComputeFingerprint("auth", "title", "/x")
+	b := ComputeFingerprint("auth", "title", "/y")
+	if a == b {
+		t.Errorf("different endpoint should produce different fingerprint")
+	}
+	c := ComputeFingerprint("auth", "title", "/x")
+	if a != c {
+		t.Errorf("same input should produce same fingerprint: %q vs %q", a, c)
 	}
 }
 
