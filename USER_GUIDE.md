@@ -1,32 +1,29 @@
 # ShipShape Security Probe — User's Guide
 
-`shipshapesec` is an active security probe for the Ship application
-(and other Express-style web apps with minor adjustments). It
-exercises five attack surfaces against a running target, classifies
-what it sees into severity-rated findings, and writes structured JSON
-+ Markdown reports to disk.
+`shipshapesec` is an active security probe + audit CLI for the Ship
+application (and other Express-style web apps with minor adjustments).
+It exercises five attack surfaces against a running target, persists
+every run to a local history store, supports a suppression baseline,
+and emits findings in multiple machine-readable formats for downstream
+consumers.
 
 The binary launches a Bubble Tea TUI when stdout is a terminal, or
-runs in `--headless` mode for CI / scripts. Same engine, two surfaces.
-
-This guide covers everything an operator or grader needs to run the
-probe, read its output, understand what it does to a target, and
-extend it.
+runs headless for CI / scripts. Same engine, two surfaces.
 
 ---
 
 ## 1. Prerequisites
 
-| Requirement                       | Why                                                                  |
-| --------------------------------- | -------------------------------------------------------------------- |
-| Go 1.25+ (for build only)         | One `make build` per machine. The resulting binary is dep-free.      |
-| The Ship app running              | Live HTTP + WebSocket probing needs a target.                        |
-| The Ship repo checked out         | The `deps` probe shells out to `pnpm audit` inside the ship checkout. |
-| `pnpm install` run in Ship        | `pnpm audit` needs a populated lockfile state.                       |
-| Postgres reachable by Ship        | Ship needs its DB up to respond to auth-bootstrap requests.          |
+| Requirement | Why |
+|---|---|
+| Go 1.25+ (build only) | One `make build` per machine. The resulting binary is dep-free. |
+| The Ship app running | Live HTTP + WebSocket probing needs a target. |
+| The Ship repo checked out | `deps` probe shells out to `pnpm audit` inside Ship; `static-review` greps source. |
+| `pnpm install` run in Ship | `pnpm audit` needs a populated lockfile state. |
+| Postgres reachable by Ship | Ship needs its DB up to respond to auth-bootstrap requests. |
 
 For pre-built archives the Go toolchain is not required — see
-[Cross-platform builds](#cross-platform-builds) below.
+[Cross-platform builds](#cross-platform-builds).
 
 ---
 
@@ -35,78 +32,95 @@ For pre-built archives the Go toolchain is not required — see
 ```bash
 cd /path/to/shipshapesec
 make build
-./shipshapesec --target http://localhost:3000 \
-               --ws ws://localhost:3000 \
-               --ship-dir /path/to/ship
+
+./shipshapesec scan --target http://localhost:3000 \
+                    --ws ws://localhost:3000 \
+                    --ship-dir /path/to/ship
 ```
 
-That launches the TUI:
+With stdout on a TTY, the TUI launches: picker → live dashboard →
+findings browser. CLI flags + `~/.shipshapesec.json` pre-populate the
+picker; submitting rewrites the dotfile so the next run starts pre-
+filled. Credentials are not persisted.
 
-- **Picker** form: edit target/ws/ship-dir/out/login + check probe
-  checkboxes. Tab/Shift-Tab moves focus, Space toggles checkboxes,
-  Enter on **Start** launches.
-- **Dashboard**: live probe progress. Per-probe state glyphs:
-  `[ ]` pending, `[*]` running, `[v]` done, `[x]` error.
-- **Browser**: filterable findings list + detail pane. `j`/`k` to
-  navigate, `s` cycles severity filter, `c` cycles category filter,
-  `/` runs a text search.
-
-CLI flags + the dotfile at `~/.shipshapesec.json` pre-populate the
-picker. Submitting the picker rewrites the dotfile so the next run
-starts where you left off. Credentials are deliberately excluded from
-the persisted set.
-
-For non-interactive use add `--headless`:
+For CI / scripted use add `--headless`:
 
 ```bash
-./shipshapesec --headless \
-               --target http://localhost:3000 \
-               --ws ws://localhost:3000 \
-               --ship-dir /path/to/ship \
-               --out audit-out
+./shipshapesec scan --headless \
+                    --target http://localhost:3000 \
+                    --ws ws://localhost:3000 \
+                    --ship-dir /path/to/ship \
+                    --out audit-out
 ```
 
-`--headless` streams one finding per line to stdout as probes resolve,
-writes the same two report files, and exits with a code matching the
-worst severity seen (0 = clean → 4 = critical present).
+Findings stream to stdout as `[SEV] [category] title`; full reports
+land in `<out>/findings.{json,md}`. Exit code reflects the worst
+unsuppressed severity (0 = clean → 4 = critical present). Every run
+is also persisted under `--history-dir` (default
+`.shipshapesec/history/`).
 
 ---
 
 ## 3. CLI reference
 
 ```
-shipshapesec [options]
+shipshapesec [global flags] <subcommand> [args]
 
-  --target URL             HTTP base URL of the target.           default: http://localhost:3000
-  --ws URL                 WebSocket base URL of the target.      default: ws://localhost:3000
-  --headless               Skip the TUI; stream findings to stdout. Auto-enabled
-                           when stdout is not a TTY.
-  --only LIST              Comma-separated probe categories to run.
-                           Valid: auth, websocket, input, deps, static-review
-  --out DIR                Report output directory.               default: ./reports
-  --ship-dir PATH          Path to Ship repo for the deps probe.  default: ../ship
-  --login CREDS            Bootstrap admin login as "email:password".
-                           default: dev@ship.local:admin123
-  --non-admin-login CREDS  Bootstrap non-admin login as "email:password".
-                           default: alice.chen@ship.local:admin123
-  --help, -h               Show this help.
+Subcommands:
+  scan                        run probes; persist to history; print summary
+  tui                         same as scan but force the TUI
+  status [ref]                summary of the latest run (or any ref)
+  history list                newest-first table of past runs
+  history show <ref>          findings for one past run
+  history prune --before D    remove old runs (--dry-run available)
+  diff [<from>] [<to>]        new / fixed / persistent across two runs
+  suppress list               show baseline entries
+  suppress add <fp>           accept a finding (--reason "...")
+  suppress remove <fp>        unaccept
+  config show / get / set / path
+                              inspect & edit ~/.shipshapesec.json
+  version                     print version + commit + build date
+  completion <shell>          cobra-provided shell completions
 ```
+
+### Global flags
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--format` | per-subcommand | Output format: `json` `jsonl` `sarif` `text` `markdown` |
+| `--quiet` | off | Suppress progress chatter on stderr |
+| `--no-color` | off | Disable ANSI styling (also honours `NO_COLOR` env) |
+| `--history-dir` | `.shipshapesec/history` | Where past runs are stored |
+| `--baseline` | `.shipshapesec/baseline.json` | Suppression baseline path |
+| `--verbose` | off | Verbose diagnostic logging |
+
+### `scan` flags (also accepted by `tui`)
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--target URL` | `http://localhost:3000` | HTTP base URL of the target |
+| `--ws URL` | `ws://localhost:3000` | WebSocket base URL |
+| `--ship-dir PATH` | `../ship` | Path to the Ship checkout (deps + static-review probes) |
+| `--out DIR` | `./reports` | Where findings.{json,md} land |
+| `--only LIST` | (all) | Comma-separated probe categories |
+| `--login CREDS` | `dev@ship.local:admin123` | Admin login as `email:password` |
+| `--non-admin-login CREDS` | `alice.chen@ship.local:admin123` | Non-admin login (drives privesc probe) |
+| `--headless` | off | Skip the TUI; stream findings to stdout |
+| `--no-suppress` | off | Ignore the suppression baseline for this run |
 
 Precedence (lowest to highest): built-in defaults → `~/.shipshapesec.json`
 (or `$SHIPSHAPESEC_CONFIG`) → command-line flags.
 
-Examples:
+### `refs` for history / diff / status
 
-```bash
-# TUI with explicit creds
-./shipshapesec --login dev@ship.local:admin123
+A ref identifies a past run. Three forms:
 
-# headless, only deps + static-review
-./shipshapesec --headless --only deps,static-review
+- `latest` — the most-recent run
+- `latest~N` — N runs back (`latest~1` = previous, etc.)
+- short-ID prefix — `fc6a` matches `20260523T211529Z_fc6a`
 
-# alternate ship checkout
-./shipshapesec --ship-dir /tmp/ship-2 --out /tmp/audit
-```
+Diff defaults: `diff` without args means `latest~1 latest`. With one
+arg, that ref vs latest.
 
 ---
 
@@ -115,12 +129,16 @@ Examples:
 ```
 PICKER      tab / shift-tab        move focus
             space                  toggle a probe checkbox
-            enter                  activate Start (or Quit) button
+            enter                  activate Start / Quit button
             esc / ctrl-c           quit
 
 DASHBOARD   q / ctrl-c             quit (reports for completed probes still written)
 
-BROWSER     j / k                  navigate findings
+BROWSER     j / k                  navigate findings (resets detail scroll)
+            pgdn / space           page-scroll the detail pane
+            pgup                   page-scroll detail up
+            ctrl+d / ctrl+u        half-page scroll detail
+            g / G                  jump to top / bottom of detail
             s                      cycle severity filter (all → CRITICAL → HIGH → ...)
             c                      cycle category filter
             /                      open text-search prompt (Enter to apply, Esc to cancel)
@@ -134,10 +152,86 @@ BROWSER     j / k                  navigate findings
 
 ---
 
-## 5. Output schema
+## 5. History + diff workflow
 
-Reports land at `<out>/findings.json` and `<out>/findings.md`. The JSON
-envelope:
+```bash
+./shipshapesec scan ...           # records run #1
+./shipshapesec scan ...           # records run #2
+./shipshapesec status             # quick summary
+./shipshapesec history list       # full table
+./shipshapesec diff               # latest~1 vs latest
+./shipshapesec diff fc6a 47c5     # explicit refs
+./shipshapesec diff latest --format sarif | curl ... # upload to CI
+```
+
+`diff` exits non-zero when there are NEW non-suppressed findings, with
+the exit code matching the worst new severity (1 = info/low, …, 4 =
+critical). That makes it a natural CI gate: a regression breaks the
+build, a persistent finding doesn't.
+
+Storage layout under `--history-dir`:
+
+```
+.shipshapesec/
+  history/
+    20260523T211529Z_fc6a/
+      meta.json       — run metadata (config, summary, duration, version)
+      findings.json   — full findings envelope
+    20260523T211549Z_47c5/
+      ...
+  baseline.json       — suppression list
+```
+
+Each run directory's name is its full ID; the 4-char suffix is its
+"short ID" (the `fc6a` in `20260523T211529Z_fc6a`). Refs match the
+short ID by prefix.
+
+Pruning:
+
+```bash
+./shipshapesec history prune --before 30d           # last 30 days
+./shipshapesec history prune --before 2026-01-01    # absolute date
+./shipshapesec history prune --before 30d --dry-run # what would go
+```
+
+---
+
+## 6. Suppression workflow
+
+`shipshapesec suppress` manages `.shipshapesec/baseline.json`. Add a
+finding's fingerprint and it's flagged `suppressed: true` in future
+output and excluded from exit-code math:
+
+```bash
+# Add (looks up the title from history for the list view):
+./shipshapesec suppress add 4b09be754484 --reason "false positive — see #1234"
+
+# List:
+./shipshapesec suppress list
+FINGERPRINT   ADDED             BY      REASON                 TITLE
+4b09be754484  2026-05-23 16:15  sheep   false positive — ...   Vulnerable dependency: svgo
+
+# Remove:
+./shipshapesec suppress remove 4b09be754484
+```
+
+Find fingerprints in the JSON output:
+
+```bash
+./shipshapesec history show latest --format jsonl \
+  | jq -r 'select(.title | contains("lodash")) | .fingerprint'
+```
+
+Per-run override: `shipshapesec scan --no-suppress` ignores the
+baseline for one run (useful for verifying that an accepted finding
+is still real).
+
+---
+
+## 7. Output schema
+
+`findings.json` envelope (and the `--format json` output of `scan` /
+`history show`):
 
 ```json
 {
@@ -148,7 +242,7 @@ envelope:
   },
   "max-severity": "critical",
   "exit-code": 4,
-  "findings": [ /* see Finding below */ ]
+  "findings": [ /* Finding objects */ ]
 }
 ```
 
@@ -156,116 +250,105 @@ Each Finding:
 
 ```json
 {
-  "id":             "F-mpikwgla-1",
-  "category":       "auth",                  // one of: auth, websocket, input, deps, static-review
-  "title":          "Admin route accessible to non-admin session",
-  "severity":       "critical",              // info, low, medium, high, critical
-  "description":    "Free-form prose.",
-  "timestamp":      "ISO-8601 UTC string",
-  "endpoint":       "/api/admin/users",      // optional
-  "repro":          ["step 1", "step 2"],    // optional
-  "evidence":       { /* probe-specific */ }, // optional
-  "recommendation": "What to do about it"    // optional
+  "id":            "F-mpikwgla-1",
+  "fingerprint":   "4b09be754484",
+  "category":      "auth",
+  "title":         "Admin route accessible to non-admin session",
+  "severity":      "critical",
+  "description":   "...",
+  "timestamp":     "ISO-8601 UTC",
+  "endpoint":      "/api/admin/users",
+  "repro":         ["step 1", "step 2"],
+  "evidence":      { /* probe-specific */ },
+  "recommendation":"...",
+  "suppressed":    false
 }
 ```
 
-The Markdown report renders:
+- `id` is unique per run (time-based).
+- `fingerprint` is stable across runs — same vulnerability always
+  gets the same fingerprint. Drives diff matching + suppression.
+- `suppressed` is true iff the fingerprint is in the baseline.
 
-1. A title + generation timestamp.
-2. A **Severity Summary** table (counts per level).
-3. The **Audit Deliverable Metrics** table — exactly the rows the
-   shipshapesec spec asks for.
-4. Per-category sections with one block per finding (severity desc).
+### SARIF 2.1.0
 
-Title prefixes are load-bearing for the static-review row routing:
-`CORS:`, `CSP:`, `Header:`, `Secret:`, `Rate-limit:`, `Verbose-error:`.
+`--format sarif` emits a SARIF 2.1.0 envelope. Severity maps to the
+SARIF level enum:
+
+| Severity | SARIF level |
+|---|---|
+| critical, high | `error` |
+| medium | `warning` |
+| low, info | `note` |
+
+Each result carries:
+- `ruleId`: `<category>.<slug-of-title>` — stable across runs
+- `level`: as above
+- `message.text`: title
+- `locations[].physicalLocation.artifactLocation.uri`: endpoint
+- `fingerprints["stable/v1"]`: our Fingerprint
+- `properties`: severity, category, description, suppressed, recommendation
 
 ---
 
-## 6. Per-probe behaviour
+## 8. Per-probe behaviour
 
-| Probe           | What it does                                                                                                                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`          | Bootstraps via CSRF + login, then checks: token entropy (< 128 bits → :medium/:high), JWT `alg:none` (:critical), sequential-digit token (:high), missing/oversized cookie + JWT expiry, 11 protected routes for unauthenticated 2xx (:high), IDOR + admin-route privilege escalation under the non-admin session. |
-| `websocket`     | Discovers-or-creates a wiki doc, then exercises: unauthenticated upgrade (:high), malformed/oversized/unexpected frames (post-test healthcheck escalates to :critical on crash), non-existent doc, connection burst (35 concurrent), per-conn message burst (75 frames). |
-| `input`         | Stored-XSS (POST + readback), reflected-XSS (query + path), SQLi (error / timing / boolean), length validation (10KB → 100KB → 1MB) across the writable + reflected endpoint catalogue. Stored-XSS + length need a session; reflected-XSS + SQLi run against the unauth surfaces.                                |
-| `deps`          | Shells out to `pnpm`/`npm`/`yarn audit --json` based on the lockfile in `--ship-dir`. Parses npm v7+ and npm v6 / pnpm shapes. Reports only :high + :critical. Greps the api/, web/, shared/ workspaces to identify affected features.                                                                            |
-| `static-review` | CORS reflection on `/api/health`, CSP + adjacent headers (XFO/XCTO/HSTS/Referrer/Permissions) on `/`, secret-pattern scan across `web/dist/` (client bundle) + `api/src/` (log-leak interpolation) + committed log/report artifacts, rate-limit burst (100 reqs) on `/api/auth/login` + `/api/documents`, and error-verbosity sniff on three error-triggering endpoints. |
+| Probe | What it does |
+|---|---|
+| `auth` | Bootstraps via CSRF + login, then checks: token entropy, JWT `alg:none`, sequential digits, cookie + JWT expiry, 11 protected routes for unauthenticated 2xx, IDOR + admin-route privilege escalation under the non-admin session. |
+| `websocket` | Discovers-or-creates a wiki doc, then exercises: unauthenticated upgrade, malformed / oversized / unexpected frames (post-test healthcheck catches server crashes → :critical), non-existent doc, 35-conn connection burst, 75-frame per-conn message burst. |
+| `input` | Stored-XSS (POST + readback), reflected-XSS (query + path), SQLi (error / timing / boolean), length validation (10KB → 100KB → 1MB) across the writable + reflected endpoint catalogue. |
+| `deps` | Shells out to `pnpm`/`npm`/`yarn audit --json` based on lockfile. Parses npm v7+ and pnpm/npm v6 shapes. Only :high + :critical surface. Greps api/web/shared for affected features. |
+| `static-review` | CORS on /api/health, CSP + adjacent headers on /, secret-pattern scan across `web/dist/` (client bundle) + `api/src/` (log-leak interpolation) + committed log/report artifacts, rate-limit burst on `/api/auth/login` + `/api/documents`, error-verbosity sniff. |
 
-Each probe degrades gracefully — a missing target / ship-dir / session
+Each probe degrades gracefully — missing target / ship-dir / session
 emits an `:info` skip finding so the report is never silently empty.
 
 ---
 
-## 7. Safety
+## 9. Safety
 
 The probe is **active** — it sends real network traffic and writes
 real data into the target's DB:
 
-- The auth probe attempts logins as `dev@ship.local` (or the
-  `--login` override). It does not iterate credentials.
-- The input probe creates documents and PATCHes them. Each created
-  document is named `shipshapesec-*` for easy cleanup.
-- The websocket probe creates one wiki doc (`shipshapesec-ws-probe-*`)
-  and opens up to 35 concurrent collaboration upgrades.
-- The static-review probe issues a 100-request burst against
-  `/api/auth/login` (with obviously-junk credentials) and
-  `/api/documents` (with the shared session). On Ship's default
-  rate-limit (5 / 15min), this trips the limiter immediately and
-  consumes the per-IP budget.
+- `auth` attempts logins as the configured user. It does not iterate
+  credentials.
+- `input` creates documents and PATCHes them. Each created doc is
+  named `shipshapesec-*` for easy cleanup.
+- `websocket` creates one wiki doc and opens up to 35 concurrent
+  collaboration upgrades.
+- `static-review` issues a 100-request burst against `/api/auth/login`
+  (with obviously-junk credentials) and `/api/documents` (with the
+  shared session). On Ship's default rate-limit (5 / 15min), this
+  trips the limiter immediately and consumes the per-IP budget.
 
-Run against a non-production target, or co-ordinate timing with
-operations if you must run it elsewhere. The probe does no destructive
-operations: no DELETE, no admin user creation, no payment / external-
-service calls.
+Run against a non-production target, or coordinate timing with
+operations. The probe does no destructive operations: no DELETE, no
+admin user creation, no payment / external-service calls.
 
 ---
 
-## 8. Troubleshooting
+## 10. Troubleshooting
 
-| Symptom                                                                                | Likely cause / fix                                                                                                                  |
-| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `auth probe could not bootstrap a session` :info finding                               | Target not running, wrong port, or login creds invalid. Verify `curl --target/api/health` returns 200; pass `--login email:password`. |
-| `deps probe: Ship workspace not found`                                                  | `--ship-dir` doesn't exist. Point at a real checkout.                                                                               |
-| `Dependency audit could not run`                                                        | `pnpm` / `npm` / `yarn` not installed where shipshapesec runs. Install whichever package manager owns the lockfile in `--ship-dir`. |
-| Stored-XSS + length probes show `bootstrap-skip` :info                                  | No admin session was minted (see auth troubleshooting). Reflected-XSS + SQLi still ran.                                              |
-| WebSocket sub-tests show `Skipped ... (no seeded wiki doc)`                            | Bootstrap couldn't `POST /api/documents`. Check that the admin session has wiki-creation rights and CSRF middleware isn't blocking. |
-| Privilege-escalation skipped                                                            | Non-admin session didn't mint. Pass `--non-admin-login` or seed `alice.chen@ship.local`.                                            |
-| `~/.shipshapesec.json` keeps coming back wrong                                          | Edit it directly or delete it; the picker overwrites it on each Start. Set `SHIPSHAPESEC_CONFIG=/dev/null` to disable persistence.   |
-
----
-
-## 9. Extending
-
-Probes live under `internal/probes/<name>/`. Each subpackage:
-
-1. Defines a `Probe` struct that satisfies `probes.Probe`
-   (`Category() finding.Category` + `Run(ctx, rc) ([]*Finding, error)`).
-2. Registers itself in `init()` via `probes.Register(Probe{})`.
-3. Gets blank-imported from `cmd/shipshapesec/main.go` so its `init()`
-   runs at program start.
-
-A new probe should:
-
-- Emit at least one `:info` skip finding when its inputs are absent
-  (so the deliverable rows are populated even on a partial run).
-- Avoid panicking on input — the runner's `safelyRun` wrapper catches
-  panics, but the report reads cleaner when the probe degrades on its
-  own.
-- Put title prefixes that the markdown writer cares about (see static-
-  review section above) verbatim if it routes to those rows.
-
-Pure helpers (analysers, parsers) are typically exported so tests can
-exercise them without standing up an HTTP server.
+| Symptom | Likely cause / fix |
+|---|---|
+| `auth probe could not bootstrap a session` :info finding | Target not running, wrong port, or login creds invalid. Verify `curl <target>/api/health`. |
+| `deps probe: Ship workspace not found` | `--ship-dir` doesn't exist. Point at a real checkout. |
+| `Dependency audit could not run` | `pnpm` / `npm` / `yarn` not installed where shipshapesec runs. |
+| WebSocket sub-tests show `Skipped … (no seeded wiki doc)` | Bootstrap couldn't `POST /api/documents`. Check admin permissions and CSRF middleware. |
+| Privilege-escalation skipped | Non-admin session didn't mint. Pass `--non-admin-login` or seed `alice.chen@ship.local`. |
+| `~/.shipshapesec.json` keeps coming back wrong | Edit it directly, delete it, or `shipshapesec config set <key> <value>`. `SHIPSHAPESEC_CONFIG=/dev/null` disables persistence. |
+| Exit code 0 despite findings | Findings are suppressed. `shipshapesec scan --no-suppress` to verify. |
+| `diff` exit 4 in CI but baseline is clean | One or more NEW critical findings since the comparison ref. Inspect via `shipshapesec diff <ref> latest --format text`. |
 
 ---
 
-## 10. Cross-platform builds
+## 11. Cross-platform builds
 
-`make release-snapshot` (which calls `goreleaser release --snapshot
---clean`) emits `dist/` archives for darwin / linux / windows ×
-amd64 / arm64. The output is tar.gz on *nix and zip on windows; both
-contain a single static `shipshapesec` binary.
+`make release-snapshot` (calls `goreleaser release --snapshot --clean`)
+emits `dist/` archives for darwin / linux / windows × amd64 / arm64.
+Output is tar.gz on \*nix and zip on Windows; both contain a single
+static `shipshapesec` binary.
 
 Installing goreleaser:
 
@@ -273,6 +356,30 @@ Installing goreleaser:
 go install github.com/goreleaser/goreleaser/v2@latest
 ```
 
-Configuration lives in `.goreleaser.yaml`. Releases are disabled until
-the project has a GitHub remote; flip `release.disable` to `false`
-when that lands.
+Config lives in `.goreleaser.yaml`. Releases are disabled until the
+project has a GitHub remote; flip `release.disable` to `false` when
+that lands.
+
+---
+
+## 12. Extending
+
+Probes live under `internal/probes/<name>/`. Each subpackage:
+
+1. Defines a `Probe` struct that satisfies `probes.Probe`
+   (`Category()` + `Run(ctx, rc) ([]*Finding, error)`).
+2. Registers itself in `init()` via `probes.Register(Probe{})`.
+3. Gets blank-imported from `cmd/shipshapesec/main.go`.
+
+A new probe should:
+
+- Emit at least one `:info` skip finding when its inputs are absent
+  (so the deliverable rows are populated even on a partial run).
+- Avoid panicking on input — the runner's recover handles panics but
+  the report reads cleaner when the probe degrades on its own.
+- Use title prefixes the markdown writer cares about (`CORS:`,
+  `CSP:`, `Header:`, `Secret:`, `Rate-limit:`, `Verbose-error:`)
+  when routing to those rows.
+
+Pure helpers (analysers, parsers) should be exported so tests can
+exercise them without an HTTP server.

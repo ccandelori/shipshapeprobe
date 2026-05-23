@@ -146,13 +146,79 @@
       },
       {
         "id": "14",
-        "title": "Final lint + smoke + tests",
-        "description": "go test ./... · go vet ./... · golangci-lint run (when installed) · end-to-end smoke against live Ship target with reports schema-validated.",
-        "details": "Final check that nothing regressed across the rewrite. Headless smoke against http://localhost:3000 + --ship-dir /path/to/ship surfaces deps + static-review + auth + ws + input findings + clean schema-matching JSON.",
+        "title": "Final lint + smoke + tests (post-Go-port)",
+        "description": "go test ./... · go vet ./... · golangci-lint run · end-to-end smoke against live Ship target with reports schema-validated.",
+        "details": "Final check that nothing regressed across the Go port. Headless smoke against http://localhost:3000 + --ship-dir /path/to/ship surfaces deps + static-review + auth + ws + input findings + clean schema-matching JSON.",
         "testStrategy": "Tests green; smoke produces findings.json that survives a diff against baseline/findings.json's envelope.",
         "priority": "low",
         "dependencies": ["13"],
-        "status": "pending",
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "15",
+        "title": "Stable Finding.Fingerprint + Suppress package",
+        "description": "Add a Fingerprint field to Finding (SHA1(category|title|endpoint)[:12]); auto-fill in finding.New so the same vulnerability gets the same identity across runs. Add internal/suppress package with Baseline / Load / Save / Add / Remove / Apply. The runner applies the baseline before computing exit code.",
+        "details": "Findings also gain a Suppressed bool that ExitCode math respects. Suppressed findings still appear in output (marked) but don't fail CI. Baseline lives at .shipshapesec/baseline.json.",
+        "testStrategy": "Round-trip baseline JSON; fingerprint stable across calls; Apply marks the right findings; Unsuppressed filter; Save mode 0644.",
+        "priority": "high",
+        "dependencies": ["14"],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "16",
+        "title": "History store: .shipshapesec/history/ per-run records",
+        "description": "internal/historystore persists every scan to disk as <ISO_id>/{meta.json, findings.json}. Store ops: Save (assigns ID + Summary), List (newest first), Get, Resolve (latest / latest~N / short-id prefix), Prune.",
+        "details": "Drives history list, history show, diff, status. Summary respects Suppressed: total counts everything, MaxSeverity/ExitCode use only unsuppressed.",
+        "testStrategy": "Save+Get roundtrip; List newest-first; Resolve handles all ref forms; Prune by cutoff; Summary suppression math.",
+        "priority": "high",
+        "dependencies": ["15"],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "17",
+        "title": "Diff engine: new / fixed / persistent across two runs",
+        "description": "internal/diff.Compute(a, b) returns Result{New, Fixed, Persistent} matched by fingerprint, each sorted severity-desc. MaxNewSeverity drives the diff exit code.",
+        "details": "Pure: no I/O. Diff exit code = severity.ExitCode(MaxNewSeverity) so CI gates on regressions only.",
+        "testStrategy": "Compute handles new/fixed/persistent buckets; ordering; suppressed ignored by MaxNewSeverity.",
+        "priority": "high",
+        "dependencies": ["16"],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "18",
+        "title": "Multi-format output: json / jsonl / sarif / text / markdown",
+        "description": "internal/format with a single Write entry point. JSON envelope (+fingerprint), JSONL streaming, SARIF 2.1.0 (severity → error/warning/note, rule-per-(category,slug), stable/v1 fingerprints), Text aligned table (lipgloss-coloured when TTY), Markdown via report.BuildMarkdown.",
+        "details": "Separate WriteDiff for diff.Result with the same format set. SARIF diff emits New only (regression-set convention).",
+        "testStrategy": "Parse normalises aliases (md→markdown, ndjson→jsonl); each format round-trips through json.Unmarshal where applicable; SARIF level mapping; Suppressed-hidden default for text/jsonl/sarif.",
+        "priority": "high",
+        "dependencies": ["17"],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "19",
+        "title": "Cobra CLI restructure: scan/tui/history/diff/status/suppress/config/version",
+        "description": "Replace the flag-only entry with cobra subcommands. scan = the old behaviour + history persistence + suppress baseline. tui forces the TUI. history list/show/prune for the store. diff [a] [b] for the diff engine. status [ref] for one-run summary. suppress list/add/remove for the baseline. config show/get/set/path for the dotfile. version for ldflags-stamped build info.",
+        "details": "Global --format / --quiet / --no-color / --history-dir / --baseline / --verbose flags. scan applies the suppression baseline before exit-code math; --no-suppress overrides per-run.",
+        "testStrategy": "Smoke against live Ship: scan → history list → suppress add → second scan logs N suppressed → diff shows persistent set with '(suppressed)' marker → history show --format sarif validates. golangci-lint clean.",
+        "priority": "high",
+        "dependencies": ["18"],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": "20",
+        "title": "Docs + post-restructure lint",
+        "description": "README + USER_GUIDE rewritten for the cobra surface: subcommand table, output formats with one-liner examples (jq, gh code-scanning), history + diff workflow, suppression workflow, ref forms (latest / latest~N / short-id). .taskmaster/tasks updated.",
+        "details": "go test / go vet / golangci-lint all 0 issues.",
+        "testStrategy": "Lint clean; markdown renders.",
+        "priority": "low",
+        "dependencies": ["19"],
+        "status": "done",
         "subtasks": []
       }
     ]
