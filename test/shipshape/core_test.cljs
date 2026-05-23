@@ -1,8 +1,15 @@
 (ns shipshape.core-test
-  (:require [clojure.test :as t :refer [deftest is testing run-tests]]
+  (:require ["node:fs" :as fs]
+            ["node:os" :as os]
+            ["node:path" :as path]
+            [clojure.test :as t :refer [deftest is testing run-tests]]
             [shipshape.severity :as sev]
             [shipshape.finding :as f]
             [shipshape.config :as cfg]))
+
+(defn- tmp-file [suffix]
+  (path/join (os/tmpdir)
+             (str "shipshapesec-cfg-" (js/Date.now) "-" (rand-int 1e9) suffix)))
 
 (deftest severity-exit-codes
   (testing "every level maps to a positive exit code"
@@ -91,6 +98,80 @@
     (let [{:keys [errors]} (cfg/parse-args ["--target"])]
       (is (seq errors))
       (is (some #(re-find #"missing value" %) errors)))))
+
+(deftest parse-args-2-arity-uses-base
+  (testing "value from base persists when no CLI flag overrides it"
+    (let [base (assoc cfg/default-config :target "http://from-base")
+          {:keys [config]} (cfg/parse-args [] base)]
+      (is (= "http://from-base" (:target config)))))
+  (testing "CLI flag overrides base value"
+    (let [base (assoc cfg/default-config :target "http://from-base")
+          {:keys [config]} (cfg/parse-args ["--target" "http://from-cli"] base)]
+      (is (= "http://from-cli" (:target config))))))
+
+(deftest load-dotfile-missing-returns-nil
+  (let [p (tmp-file ".json")]
+    (is (nil? (cfg/load-dotfile p)))))
+
+(deftest save-then-load-roundtrips
+  (let [p (tmp-file ".json")
+        original {:target "http://r"
+                  :ws "ws://r"
+                  :ship-dir "/tmp/ship"
+                  :out "./reports"
+                  :only #{:auth :deps}
+                  :login "user:pw"
+                  :non-admin-login "alice:pw"}]
+    (try
+      (is (true? (cfg/save-dotfile! original p)))
+      (let [loaded (cfg/load-dotfile p)]
+        (testing "persisted fields round-trip"
+          (is (= "http://r" (:target loaded)))
+          (is (= "ws://r" (:ws loaded)))
+          (is (= "/tmp/ship" (:ship-dir loaded)))
+          (is (= "./reports" (:out loaded))))
+        (testing ":only is decoded back to a keyword set"
+          (is (= #{:auth :deps} (:only loaded))))
+        (testing "credentials are not persisted"
+          (is (not (contains? loaded :login)))
+          (is (not (contains? loaded :non-admin-login)))))
+      (finally
+        (when (fs/existsSync p) (fs/unlinkSync p))))))
+
+(deftest load-dotfile-malformed-returns-nil
+  (let [p (tmp-file ".json")
+        orig-err (.-write js/process.stderr)
+        err-buf (atom "")]
+    (set! (.-write js/process.stderr)
+          (fn [chunk & _] (swap! err-buf str chunk) true))
+    (try
+      (fs/writeFileSync p "not-json-at-all")
+      (is (nil? (cfg/load-dotfile p)))
+      (is (re-find #"failed to read" @err-buf))
+      (finally
+        (set! (.-write js/process.stderr) orig-err)
+        (when (fs/existsSync p) (fs/unlinkSync p))))))
+
+(deftest save-dotfile-respects-only-empty
+  (testing "config without :only doesn't blow up on save/load"
+    (let [p (tmp-file ".json")]
+      (try
+        (is (true? (cfg/save-dotfile! {:target "http://x"} p)))
+        (let [loaded (cfg/load-dotfile p)]
+          (is (= "http://x" (:target loaded)))
+          (is (not (contains? loaded :only))))
+        (finally
+          (when (fs/existsSync p) (fs/unlinkSync p)))))))
+
+(deftest dotfile-path-respects-env-var
+  (let [old-env (.-SHIPSHAPESEC_CONFIG js/process.env)]
+    (try
+      (set! (.-SHIPSHAPESEC_CONFIG js/process.env) "/tmp/override.json")
+      (is (= "/tmp/override.json" (cfg/dotfile-path)))
+      (finally
+        (if old-env
+          (set! (.-SHIPSHAPESEC_CONFIG js/process.env) old-env)
+          (js-delete js/process.env "SHIPSHAPESEC_CONFIG"))))))
 
 (let [{:keys [error fail]} (run-tests 'shipshape.core-test)]
   (js/process.exit (if (or (pos? error) (pos? fail)) 1 0)))

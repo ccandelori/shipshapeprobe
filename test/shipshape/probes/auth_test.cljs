@@ -104,7 +104,7 @@
     (is (= "non@x" (:email (auth/resolve-non-admin-creds {:non-admin-login "non@x:pw"}))))))
 
 (deftest test-weak-tokens-flags-low-entropy
-  (let [findings (auth/test-weak-tokens
+  (let [findings (auth/test-weak-tokens!
                   {:target "http://t" :token-value "aaaaaaaa"})]
     (is (valid-findings? findings))
     (is (pos? (count findings)))
@@ -116,7 +116,7 @@
 
 (deftest test-weak-tokens-flags-jwt-none
   (let [tok "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0."
-        findings (auth/test-weak-tokens {:target "http://t" :token-value tok})
+        findings (auth/test-weak-tokens! {:target "http://t" :token-value tok})
         hit (first (filter #(re-find #"alg" (:title %)) findings))]
     (is (valid-findings? findings))
     (is (some? hit))
@@ -125,12 +125,12 @@
 (deftest test-weak-tokens-quiet-for-strong-token
   ;; 64 bytes of hex => 64 chars * 4 bits/char ≈ 256 bits entropy
   (let [tok "f47ac10b58cc4372a5670e02b2c3d479f47ac10b58cc4372a5670e02b2c3d479"
-        findings (auth/test-weak-tokens {:target "http://t" :token-value tok})]
+        findings (auth/test-weak-tokens! {:target "http://t" :token-value tok})]
     (is (valid-findings? findings))
     (is (empty? findings))))
 
 (deftest test-token-expiry-missing-attrs
-  (let [findings (auth/test-token-expiry
+  (let [findings (auth/test-token-expiry!
                   {:target "http://t"
                    :token-cookie {:value "x" :attrs {}}
                    :token-value "x"})
@@ -140,7 +140,7 @@
     (is (= :medium (:severity hit)))))
 
 (deftest test-token-expiry-too-long
-  (let [findings (auth/test-token-expiry
+  (let [findings (auth/test-token-expiry!
                   {:target "http://t"
                    :token-cookie {:value "x" :attrs {:max-age "604800"}}
                    :token-value "x"})
@@ -150,7 +150,7 @@
     (is (= :medium (:severity hit)))))
 
 (deftest test-token-expiry-quiet-when-bounded
-  (let [findings (auth/test-token-expiry
+  (let [findings (auth/test-token-expiry!
                   {:target "http://t"
                    :token-cookie {:value "x" :attrs {:max-age "900"}}
                    :token-value "x"})]
@@ -159,7 +159,7 @@
 
 (deftest test-token-expiry-jwt-missing-exp
   (let [tok "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"
-        findings (auth/test-token-expiry
+        findings (auth/test-token-expiry!
                   {:target "http://t"
                    :token-cookie {:value tok :attrs {:max-age "900"}}
                    :token-value tok})
@@ -177,7 +177,7 @@
                      {:status 401 :body "unauthorized"}
                      {:status 200 :body "leak!"}))}]
       (fn []
-        (-> (auth/test-unauth-routes {:target "http://api.test"})
+        (-> (auth/test-unauth-routes! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
@@ -195,7 +195,7 @@
       [{:match (fn [_] true)
         :respond (fn [_] {:status 401 :body "no"})}]
       (fn []
-        (-> (auth/test-unauth-routes {:target "http://api.test"})
+        (-> (auth/test-unauth-routes! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
@@ -212,7 +212,7 @@
          {:match (fn [r] (str/includes? (:url r) "/api/admin/users"))
           :respond {:status 403 :body "forbidden"}}]
         (fn []
-          (-> (auth/test-privilege-escalation {:target "http://api.test" :non-admin-jar jar})
+          (-> (auth/test-privilege-escalation! {:target "http://api.test" :non-admin-jar jar})
               (p/then (fn [findings]
                         (is (valid-findings? findings))
                         (let [idor (first (filter #(re-find #"IDOR" (:title %)) findings))]
@@ -232,7 +232,7 @@
          {:match (fn [r] (str/includes? (:url r) "/api/admin/users"))
           :respond {:status 200 :body "[]"}}]
         (fn []
-          (-> (auth/test-privilege-escalation {:target "http://api.test" :non-admin-jar jar})
+          (-> (auth/test-privilege-escalation! {:target "http://api.test" :non-admin-jar jar})
               (p/then (fn [findings]
                         (is (valid-findings? findings))
                         (let [adm (first (filter #(re-find #"Admin route" (:title %)) findings))]
@@ -243,7 +243,7 @@
 
 (deftest test-privilege-escalation-skips-without-non-admin-jar
   (async done
-    (-> (auth/test-privilege-escalation {:target "http://api.test"})
+    (-> (auth/test-privilege-escalation! {:target "http://api.test"})
         (p/then (fn [findings]
                   (is (valid-findings? findings))
                   (is (= 1 (count findings)))

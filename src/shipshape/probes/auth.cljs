@@ -213,7 +213,7 @@
                                           (re-find #"^[\x20-\x7E]+$" decoded)
                                           (re-find #"[a-zA-Z]" decoded))))}))
 
-(defn test-weak-tokens
+(defn test-weak-tokens!
   "Returns a vector of findings (possibly empty) for entropy/predictability
    problems in the session token carried by `ctx`."
   [{:keys [target token-value]}]
@@ -280,7 +280,7 @@
   (or (parse-max-age (:max-age attrs))
       (parse-expires (:expires attrs))))
 
-(defn test-token-expiry
+(defn test-token-expiry!
   "Returns a vector of findings about session-cookie and JWT expiry on the
    credentials in `ctx`."
   [{:keys [target token-cookie token-value]}]
@@ -352,7 +352,7 @@
    {:path "/api/dashboard" :method :get}
    {:path "/api/accountability/action-items" :method :get}])
 
-(defn test-unauth-routes
+(defn test-unauth-routes!
   "Hits each protected route without a session cookie using the target in
    `ctx`. Any 2xx is a :high severity finding. Returns a promise of a
    finding-vector."
@@ -399,7 +399,7 @@
             "Or seed Ship so the default non-admin user (alice.chen@ship.local) exists"]
     :recommendation "Provide a non-admin session via --non-admin-login or seed a regular user so the privilege boundary can be tested."}))
 
-(defn test-privilege-escalation
+(defn test-privilege-escalation!
   "Probes for IDOR (random document UUID fetched with a regular session) and
    admin-only paths reachable as a non-admin. Requires `ctx` to carry an
    authenticated `:non-admin-jar` — using the admin/super-admin jar instead
@@ -489,10 +489,10 @@
                         :non-admin-jar (:non-admin-session-jar config)
                         :token-cookie (:token-cookie login)
                         :token-value (get-in login [:token-cookie :value])}]
-               (p/let [weak (or (test-weak-tokens ctx) [])
-                       expiry (or (test-token-expiry ctx) [])
-                       unauth (or (test-unauth-routes ctx) [])
-                       privesc (or (test-privilege-escalation ctx) [])]
+               (p/let [weak (or (test-weak-tokens! ctx) [])
+                       expiry (or (test-token-expiry! ctx) [])
+                       unauth (or (test-unauth-routes! ctx) [])
+                       privesc (or (test-privilege-escalation! ctx) [])]
                  (vec (concat weak expiry unauth privesc)))))))
         (p/catch
          (fn [e]

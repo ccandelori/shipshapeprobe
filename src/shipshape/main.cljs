@@ -40,22 +40,24 @@
                 "  ship-dir=" (:ship-dir cfg))))
 
 (defn dispatch!
-  "Dispatches to the TUI or headless runner with the selected probes from
-   `cfg`. Returns a promise resolving to the runner result map; exits the
-   process when the promise settles."
+  "Dispatches to the TUI or headless runner. The TUI takes responsibility
+   for resolving probe selection itself (via the picker); the headless
+   path resolves probes from `:only` here. Returns a promise resolving to
+   the runner result map; exits the process when the promise settles."
   [cfg]
-  (let [probe-fns (probes/select (:only cfg))
-        runner-fn (if (headless? cfg) runner/run-headless runner/run-tui)]
-    (print-config-banner cfg)
-    (-> (runner-fn cfg probe-fns)
-        (p/then (fn [{:keys [exit-code]}]
-                  (js/process.exit (or exit-code 0))))
-        (p/catch (fn [err]
-                   (err-println "shipshapesec: probe run failed:"
-                                (some-> err .-message))
-                   (js/process.exit 1))))))
+  (print-config-banner cfg)
+  (-> (if (headless? cfg)
+        (runner/run-headless cfg (probes/select (:only cfg)))
+        (runner/run-tui cfg))
+      (p/then (fn [{:keys [exit-code]}]
+                (js/process.exit (or exit-code 0))))
+      (p/catch (fn [err]
+                 (err-println "shipshapesec: probe run failed:"
+                              (some-> err .-message))
+                 (js/process.exit 1)))))
 
-(let [{:keys [config errors]} (config/parse-args *command-line-args*)
+(let [base (merge config/default-config (config/load-dotfile))
+      {:keys [config errors]} (config/parse-args *command-line-args* base)
       bad-keys (probes/unknown-keys (:only config))]
   (cond
     (seq errors)

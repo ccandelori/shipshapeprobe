@@ -252,7 +252,7 @@
                             "access-control-allow-credentials" "true"}
                   :body "ok"}}]
       (fn []
-        (-> (sr/test-cors {:target "http://api.test"})
+        (-> (sr/test-cors! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (= 1 (count findings)))
@@ -269,7 +269,7 @@
       [{:match (fn [r] (str/ends-with? (:url r) "/api/health"))
         :respond {:status 200 :headers {} :body "ok"}}]
       (fn []
-        (-> (sr/test-cors {:target "http://api.test"})
+        (-> (sr/test-cors! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
@@ -285,7 +285,7 @@
                             "script-src 'self' 'unsafe-inline'"}
                   :body "<html/>"}}]
       (fn []
-        (-> (sr/test-csp {:target "http://api.test"})
+        (-> (sr/test-csp! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
@@ -300,7 +300,7 @@
       [{:match (fn [_] true)
         :respond {:status 200 :headers {} :body "<html/>"}}]
       (fn []
-        (-> (sr/test-csp {:target "http://api.test"})
+        (-> (sr/test-csp! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (some #(re-find #"missing" (:title %)) findings))
@@ -313,7 +313,7 @@
       [{:match (fn [_] true)
         :respond {:status 200 :headers {} :body ""}}]
       (fn []
-        (-> (sr/test-security-headers {:target "http://api.test"})
+        (-> (sr/test-security-headers! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
@@ -333,7 +333,7 @@
                             "permissions-policy" "camera=()"}
                   :body ""}}]
       (fn []
-        (-> (sr/test-security-headers {:target "http://api.test"})
+        (-> (sr/test-security-headers! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))
@@ -352,7 +352,7 @@
              "{ \"sourceMap\": true, \"sk-abcdef0123456789abcdef0123456789abcd\": 1 }")
       (write (path/join dist "node_modules" "junk.js")
              "const k='sk-abcdef0123456789abcdef0123456789abcd';")
-      (-> (sr/test-secrets-exposure {:ship-dir root})
+      (-> (sr/test-secrets-exposure! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (pos? (count findings)))
@@ -369,7 +369,7 @@
 (deftest test-secrets-exposure-missing-dist-info
   (async done
     (let [root (mktempdir "shipshape-sr-no-dist-")]
-      (-> (sr/test-secrets-exposure {:ship-dir root})
+      (-> (sr/test-secrets-exposure! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (= 1 (count findings)))
@@ -389,7 +389,7 @@
       (write (path/join dist ".env.example")
              "STRIPE_KEY=sk-abcdef0123456789abcdef0123456789abcd\n")
       (write (path/join dist "main.js") "const safe = 1;\n")
-      (-> (sr/test-secrets-exposure {:ship-dir root})
+      (-> (sr/test-secrets-exposure! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (empty? findings)
@@ -405,7 +405,7 @@
              "export function login() { console.log(`pw=${password}`) }\n")
       (write (path/join src "safe.ts")
              "console.log('startup')\n")
-      (-> (sr/test-server-log-leak {:ship-dir root})
+      (-> (sr/test-server-log-leak! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (= 1 (count findings)))
@@ -420,7 +420,7 @@
 (deftest test-server-log-leak-missing-src-info
   (async done
     (let [root (mktempdir "shipshape-sr-no-src-")]
-      (-> (sr/test-server-log-leak {:ship-dir root})
+      (-> (sr/test-server-log-leak! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (= 1 (count findings)))
@@ -445,7 +445,7 @@
       ;; A README outside any baselines/coverage path must be skipped.
       (write (path/join root "README.md")
              "api_key: top-level-doc\n")
-      (-> (sr/test-committed-artifacts-secrets {:ship-dir root})
+      (-> (sr/test-committed-artifacts-secrets! {:ship-dir root})
           (p/then (fn [findings]
                     (is (valid-findings? findings))
                     (is (pos? (count findings)))
@@ -464,7 +464,7 @@
 
 (deftest test-committed-artifacts-secrets-missing-root-info
   (async done
-    (-> (sr/test-committed-artifacts-secrets {:ship-dir "/does/not/exist"})
+    (-> (sr/test-committed-artifacts-secrets! {:ship-dir "/does/not/exist"})
         (p/then (fn [findings]
                   (is (valid-findings? findings))
                   (is (= 1 (count findings)))
@@ -482,7 +482,7 @@
        {:match (fn [r] (str/includes? (:url r) "/api/documents"))
         :respond {:status 200 :body "[]"}}]
       (fn []
-        (-> (sr/test-rate-limiting {:target "http://api.test"
+        (-> (sr/test-rate-limiting! {:target "http://api.test"
                                     :rate-limit-requests 10
                                     :session-jar (http/new-jar)})
             (p/then (fn [findings]
@@ -504,7 +504,7 @@
       [{:match (fn [_] true)
         :respond {:status 429 :body "slow down"}}]
       (fn []
-        (-> (sr/test-rate-limiting {:target "http://api.test"
+        (-> (sr/test-rate-limiting! {:target "http://api.test"
                                     :rate-limit-requests 10
                                     :session-jar (http/new-jar)})
             (p/then (fn [findings]
@@ -524,7 +524,7 @@
          {:match (fn [_] true)
           :respond {:status 200 :body "[]"}}]
         (fn []
-          (-> (sr/test-rate-limiting {:target "http://api.test"
+          (-> (sr/test-rate-limiting! {:target "http://api.test"
                                       :rate-limit-requests 5
                                       :session-jar (http/new-jar)})
               (p/then (fn [_findings]
@@ -550,7 +550,7 @@
          {:match (fn [r] (str/includes? (:url r) "/api/documents"))
           :respond (fn [_] (swap! doc-hits inc) {:status 401 :body "no"})}]
         (fn []
-          (-> (sr/test-rate-limiting {:target "http://api.test"
+          (-> (sr/test-rate-limiting! {:target "http://api.test"
                                       :rate-limit-requests 10})
               (p/then (fn [findings]
                         (is (valid-findings? findings))
@@ -565,7 +565,7 @@
 
 (deftest test-rate-limiting-skip-flag
   (async done
-    (-> (sr/test-rate-limiting {:target "http://api.test"
+    (-> (sr/test-rate-limiting! {:target "http://api.test"
                                 :skip-rate-limit? true})
         (p/then (fn [findings]
                   (is (valid-findings? findings))
@@ -586,7 +586,7 @@
        {:match (fn [_] true)
         :respond {:status 404 :body "{\"error\":\"not found\"}"}}]
       (fn []
-        (-> (sr/test-error-verbosity {:target "http://api.test"})
+        (-> (sr/test-error-verbosity! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (pos? (count findings)))
@@ -607,7 +607,7 @@
        {:match (fn [_] true)
         :respond {:status 404 :body "{\"error\":\"not found\"}"}}]
       (fn []
-        (-> (sr/test-error-verbosity {:target "http://api.test"})
+        (-> (sr/test-error-verbosity! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (some #(re-find #"database error text" (:title %))
@@ -621,7 +621,7 @@
       [{:match (fn [_] true)
         :respond {:status 400 :body "{\"error\":\"bad request\"}"}}]
       (fn []
-        (-> (sr/test-error-verbosity {:target "http://api.test"})
+        (-> (sr/test-error-verbosity! {:target "http://api.test"})
             (p/then (fn [findings]
                       (is (valid-findings? findings))
                       (is (empty? findings))

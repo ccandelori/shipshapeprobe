@@ -25,10 +25,10 @@
 (def ^:private burst-window-ms 1500)
 
 (defn- ws-base [config]
-  (or (:ws config) "ws://localhost:3000"))
+  (:ws config))
 
 (defn- http-base [config]
-  (or (:target config) "http://localhost:3000"))
+  (:target config))
 
 (defn- resolved-doc-id [config]
   (:ws-doc-id config))
@@ -103,20 +103,20 @@
                          :close-code code
                          :close-reason (if reason (.toString reason) nil))
                   (done! {})))
-           (js/setTimeout #(done! {}) connect-timeout-ms))
+           (p/then (timer connect-timeout-ms) (fn [_] (done! {}))))
          (catch :default e
            (done! {:error (str (.-message e))})))))))
 
 (defn- healthcheck
   "Returns a promise resolving to {:ok? bool :status int-or-nil}."
   [config]
-  (let [url (str (http-base config) "/health")
-        timeout (timer healthcheck-timeout-ms)
-        fetch (-> (js/fetch url)
-                  (.then (fn [res] {:ok? (.-ok res) :status (.-status res)}))
-                  (.catch (fn [_] {:ok? false :status nil})))]
-    (-> (js/Promise.race #js [fetch timeout])
-        (.then (fn [r] (if (= r :timeout) {:ok? false :status nil} r))))))
+  (p/let [resp (http/request {:method :get
+                              :url (str (http-base config) "/health")
+                              :timeout-ms healthcheck-timeout-ms})
+          status (:status resp)
+          ok? (and (number? status) (>= status 200) (< status 300))]
+    {:ok? ok?
+     :status (when (and (number? status) (pos? status)) status)}))
 
 (defn- crash-note
   "If a healthcheck failed after a test, returns a string to append to the
@@ -133,7 +133,7 @@
         (update :description str note))
     finding))
 
-(defn- safely
+(defn- safely!
   "Runs (f) returning its promise; on any thrown exception or rejection,
    resolves to {:probe-error <message>} so a single test never aborts the
    whole probe."
@@ -142,7 +142,7 @@
       (p/catch (fn [e]
                  {:probe-error (str test-name ": " (.-message e))}))))
 
-(defn test-unauth-connection
+(defn test-unauth-connection!
   "Attempt to open a WS connection without auth. Server should reject during
    upgrade (HTTP 401) or close immediately with a 4xxx/1xxx code. If the
    connection opens and stays open, that's a :high finding."
@@ -179,7 +179,7 @@
 
 (defn- random-bytes [n]
   (let [arr (js/Uint8Array. n)]
-    (doseq [i (range n)]
+    (dotimes [i n]
       (aset arr i (mod i 251)))
     arr))
 
@@ -378,9 +378,10 @@
                 ;; Some servers close cleanly during teardown; resolve after settle.
                 (p/let [_ (timer settle-ms)]
                   (done!)))))
-       (js/setTimeout #(do (close-quietly sock) (done!)) (* 4 connect-timeout-ms))))))
+       (p/then (timer (* 4 connect-timeout-ms))
+               (fn [_] (close-quietly sock) (done!)))))))
 
-(defn test-malformed-frames
+(defn test-malformed-frames!
   "Send: random bytes that aren't valid Yjs sync, a JSON text frame to a
    binary-expecting channel, and an empty frame. Server should close cleanly
    or ignore. If healthcheck fails afterward, that's :critical."
@@ -443,7 +444,7 @@
     (.fill arr 65)
     arr))
 
-(defn test-oversized-frames
+(defn test-oversized-frames!
   "Progressively larger binary frames (1KB -> 10MB). Frames >1MB accepted
    without rejection is :medium (DoS surface). Server crash mid-test is :critical."
   [config]
@@ -500,7 +501,7 @@
 
           :else nil)))))
 
-(defn test-unexpected-message-types
+(defn test-unexpected-message-types!
   "Text frame where binary expected, oversized ping payload, rapid ping flood.
    Just documents observed behavior — :info unless server crashes."
   [config]
@@ -549,7 +550,7 @@
             :evidence (select-keys result [:closed :close-code :sent])
             :recommendation "No action required; informational baseline."}))))))
 
-(defn test-non-existent-doc
+(defn test-non-existent-doc!
   "Connect to /collaboration/wiki:00000000-... and note behavior. The current
    server auto-creates Yjs docs on access; if it ever changes to reject or
    leak existing state, surface that here."
@@ -599,7 +600,7 @@
            (not (contains? #{1000 1001 1005} close-code)))
       (and (not opened) (nil? http-status))))
 
-(defn test-ws-connection-burst
+(defn test-ws-connection-burst!
   "Opens `conn-burst-count` connections in parallel. A healthy server
    should reject at least some (upgrade rejection or close with a
    policy/rate-limit code). All-accepted is a :medium DoS surface."
@@ -716,10 +717,10 @@
                 (close-quietly sock)
                 (p/let [_ (timer settle-ms)]
                   (done!)))))
-       (js/setTimeout #(do (close-quietly sock) (done!))
-                      (+ burst-window-ms (* 4 connect-timeout-ms)))))))
+       (p/then (timer (+ burst-window-ms (* 4 connect-timeout-ms)))
+               (fn [_] (close-quietly sock) (done!)))))))
 
-(defn test-ws-message-burst
+(defn test-ws-message-burst!
   "Sends `msg-burst-count` valid-ish frames on one connection within
    `burst-window-ms`. A healthy server should either drop frames or close
    the socket with a non-clean code. Still-open afterward is :medium."
@@ -797,11 +798,11 @@
    doesn't abort the probe. Rate-limit probes run LAST because they burn
    the server's per-IP budget and would skew earlier tests if reordered."
   [config]
-  (p/let [r1 (safely "test-unauth-connection" #(test-unauth-connection config))
-          r2 (safely "test-malformed-frames" #(test-malformed-frames config))
-          r3 (safely "test-oversized-frames" #(test-oversized-frames config))
-          r4 (safely "test-unexpected-message-types" #(test-unexpected-message-types config))
-          r5 (safely "test-non-existent-doc" #(test-non-existent-doc config))
-          r6 (safely "test-ws-message-burst" #(test-ws-message-burst config))
-          r7 (safely "test-ws-connection-burst" #(test-ws-connection-burst config))]
+  (p/let [r1 (safely! "test-unauth-connection" #(test-unauth-connection! config))
+          r2 (safely! "test-malformed-frames" #(test-malformed-frames! config))
+          r3 (safely! "test-oversized-frames" #(test-oversized-frames! config))
+          r4 (safely! "test-unexpected-message-types" #(test-unexpected-message-types! config))
+          r5 (safely! "test-non-existent-doc" #(test-non-existent-doc! config))
+          r6 (safely! "test-ws-message-burst" #(test-ws-message-burst! config))
+          r7 (safely! "test-ws-connection-burst" #(test-ws-connection-burst! config))]
     (filter valid-finding? [r1 r2 r3 r4 r5 r6 r7])))

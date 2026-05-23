@@ -9,7 +9,7 @@
 
 (defonce ^:private id-counter (atom 0))
 
-(defn- next-id []
+(defn- next-id! []
   (str "F-" (-> (js/Date.now) (.toString 36)) "-" (swap! id-counter inc)))
 
 (defn validate
@@ -39,7 +39,7 @@
    :recommendation, :id, :timestamp. Throws if validation fails."
   [{:keys [category title severity description
            endpoint repro evidence recommendation id timestamp]}]
-  (let [f (cond-> {:id (or id (next-id))
+  (let [f (cond-> {:id (or id (next-id!))
                    :category category
                    :title title
                    :severity severity

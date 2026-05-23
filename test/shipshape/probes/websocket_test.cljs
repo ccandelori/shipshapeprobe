@@ -125,7 +125,7 @@
          (fn [cfg]
            ;; Strip cookie to simulate unauth attempt against a server that
            ;; (buggily) lets us in.
-           (probe/test-unauth-connection (dissoc cfg :session-cookie))))
+           (probe/test-unauth-connection! (dissoc cfg :session-cookie))))
         (.then (fn [finding]
                  (testing "buggy server with no auth check raises :high finding"
                    (is (some? finding))
@@ -149,7 +149,7 @@
                   (fn [s]
                     (.on s "message" (fn [_] nil))
                     (.on s "error" (fn [_] nil))))))
-         (fn [cfg] (probe/test-oversized-frames cfg)))
+         (fn [cfg] (probe/test-oversized-frames! cfg)))
         (.then (fn [finding]
                  (testing "server with no maxPayload triggers :medium DoS finding"
                    (is (some? finding) "expected a finding for oversized acceptance")
@@ -164,7 +164,7 @@
   (async done
     (-> (run-with-server
          (fn [server h] (attach-buggy-wss server h))
-         (fn [cfg] (probe/test-malformed-frames cfg)))
+         (fn [cfg] (probe/test-malformed-frames! cfg)))
         (.then (fn [finding]
                  (testing "crash + failed healthcheck escalates to :critical"
                    (is (some? finding))
@@ -192,7 +192,7 @@
          (fn [server _h] (attach-good-wss server))
          (fn [cfg]
            ;; No session cookie -> auth-required tests should emit :info findings.
-           (probe/test-malformed-frames (dissoc cfg :session-cookie))))
+           (probe/test-malformed-frames! (dissoc cfg :session-cookie))))
         (.then (fn [finding]
                  (testing "no session cookie produces :info skip finding"
                    (is (some? finding))
@@ -210,7 +210,7 @@
            ;; Strip :ws-doc-id to simulate a bootstrap failure -> sub-test
            ;; should skip with a dedicated :info finding (not silently pass
            ;; against a fake UUID).
-           (probe/test-malformed-frames (dissoc cfg :ws-doc-id))))
+           (probe/test-malformed-frames! (dissoc cfg :ws-doc-id))))
         (.then (fn [finding]
                  (testing "no :ws-doc-id produces :info skip finding"
                    (is (some? finding))
@@ -358,7 +358,7 @@
   (async done
     (-> (run-with-server
          (fn [server _h] (attach-good-wss server))
-         (fn [cfg] (probe/test-ws-connection-burst cfg)))
+         (fn [cfg] (probe/test-ws-connection-burst! cfg)))
         (.then (fn [finding]
                  (testing "server with no connection cap raises :medium"
                    (is (some? finding))
@@ -373,7 +373,7 @@
   (async done
     (-> (run-with-server
          (fn [server _h] (attach-throttling-wss server 5))
-         (fn [cfg] (probe/test-ws-connection-burst cfg)))
+         (fn [cfg] (probe/test-ws-connection-burst! cfg)))
         (.then (fn [finding]
                  (testing "server that rejects excess upgrades emits :info"
                    (is (some? finding))
@@ -388,7 +388,7 @@
   (async done
     (-> (run-with-server
          (fn [server _h] (attach-good-wss server))
-         (fn [cfg] (probe/test-ws-message-burst cfg)))
+         (fn [cfg] (probe/test-ws-message-burst! cfg)))
         (.then (fn [finding]
                  (testing "server with no per-conn message cap raises :medium"
                    (is (some? finding))
@@ -403,7 +403,7 @@
   (async done
     (-> (run-with-server
          (fn [server _h] (attach-msg-throttling-wss server 10))
-         (fn [cfg] (probe/test-ws-message-burst cfg)))
+         (fn [cfg] (probe/test-ws-message-burst! cfg)))
         (.then (fn [finding]
                  (testing "server that closes after message burst emits :info"
                    (is (some? finding))

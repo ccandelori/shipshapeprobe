@@ -98,10 +98,9 @@
    fixed-arity ClojureScript fns silently drop iterations when the
    underlying JS arity-check trips."
   [headers]
-  (->> (js/Array.from (.entries headers))
-       (reduce (fn [acc pair]
-                 (assoc acc (str/lower-case (aget pair 0)) (aget pair 1)))
-               {})))
+  (into {}
+        (map (fn [pair] [(str/lower-case (aget pair 0)) (aget pair 1)]))
+        (js/Array.from (.entries headers))))
 
 (defn- normalize-headers [headers]
   (into {} (map (fn [[k v]] [(str/lower-case (name k)) v])) headers))

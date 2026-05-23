@@ -364,7 +364,7 @@
 
       :else nil)))
 
-(defn test-cors
+(defn test-cors!
   "Sends GET /api/health with an attacker Origin and classifies the response.
    Returns Promise<vector of findings>."
   [{:keys [target]}]
@@ -406,46 +406,44 @@
       :description "No Content-Security-Policy header on the document response. Without CSP, injected scripts run with no allow-list constraints."
       :evidence {:header nil}}]
     (let [parsed (parse-csp csp-header)
-          findings (transient [])
           script-src (get parsed "script-src")
           style-src (get parsed "style-src")
           report-uri? (or (contains? parsed "report-uri")
                           (contains? parsed "report-to"))
           default-src? (contains? parsed "default-src")]
-      (when (csp-has-token? parsed "script-src" "'unsafe-inline'")
-        (conj! findings
-               {:severity :medium
-                :title "script-src allows 'unsafe-inline'"
-                :description "'unsafe-inline' in script-src defeats CSP's primary XSS mitigation; any injected <script> tag executes."
-                :evidence {:script-src script-src}}))
-      (when (csp-has-token? parsed "style-src" "'unsafe-inline'")
-        (conj! findings
-               {:severity :medium
-                :title "style-src allows 'unsafe-inline'"
-                :description "'unsafe-inline' in style-src enables CSS exfiltration vectors and undermines the policy's intent."
-                :evidence {:style-src style-src}}))
-      (when (or (csp-has-token? parsed "script-src" "'unsafe-eval'")
-                (csp-has-token? parsed "default-src" "'unsafe-eval'"))
-        (conj! findings
-               {:severity :medium
-                :title "policy allows 'unsafe-eval'"
-                :description "'unsafe-eval' permits eval() and equivalent dynamic code paths; payloads that reach them bypass the rest of CSP."
-                :evidence {:script-src script-src}}))
-      (when-not default-src?
-        (conj! findings
-               {:severity :low
-                :title "no default-src directive"
-                :description "Without default-src, directives that aren't listed inherit nothing and fall open. Set a restrictive default-src ('self' or 'none')."
-                :evidence {:directives (vec (keys parsed))}}))
-      (when-not report-uri?
-        (conj! findings
-               {:severity :info
-                :title "no report-uri or report-to directive"
-                :description "Without a reporting endpoint, CSP violations are invisible. Add report-uri (legacy) or report-to so policy regressions surface."
-                :evidence {:directives (vec (keys parsed))}}))
-      (persistent! findings))))
+      (cond-> []
+        (csp-has-token? parsed "script-src" "'unsafe-inline'")
+        (conj {:severity :medium
+               :title "script-src allows 'unsafe-inline'"
+               :description "'unsafe-inline' in script-src defeats CSP's primary XSS mitigation; any injected <script> tag executes."
+               :evidence {:script-src script-src}})
 
-(defn test-csp
+        (csp-has-token? parsed "style-src" "'unsafe-inline'")
+        (conj {:severity :medium
+               :title "style-src allows 'unsafe-inline'"
+               :description "'unsafe-inline' in style-src enables CSS exfiltration vectors and undermines the policy's intent."
+               :evidence {:style-src style-src}})
+
+        (or (csp-has-token? parsed "script-src" "'unsafe-eval'")
+            (csp-has-token? parsed "default-src" "'unsafe-eval'"))
+        (conj {:severity :medium
+               :title "policy allows 'unsafe-eval'"
+               :description "'unsafe-eval' permits eval() and equivalent dynamic code paths; payloads that reach them bypass the rest of CSP."
+               :evidence {:script-src script-src}})
+
+        (not default-src?)
+        (conj {:severity :low
+               :title "no default-src directive"
+               :description "Without default-src, directives that aren't listed inherit nothing and fall open. Set a restrictive default-src ('self' or 'none')."
+               :evidence {:directives (vec (keys parsed))}})
+
+        (not report-uri?)
+        (conj {:severity :info
+               :title "no report-uri or report-to directive"
+               :description "Without a reporting endpoint, CSP violations are invisible. Add report-uri (legacy) or report-to so policy regressions surface."
+               :evidence {:directives (vec (keys parsed))}})))))
+
+(defn test-csp!
   "GET / and produce CSP findings. Returns Promise<vector of findings>."
   [{:keys [target]}]
   (p/let [resp (http/request {:method :get
@@ -483,66 +481,63 @@
         hsts (ci-header headers "strict-transport-security")
         ref-pol (ci-header headers "referrer-policy")
         perm-pol (ci-header headers "permissions-policy")
-        findings (transient [])]
-    (when-not (and (string? xfo)
-                   (contains? #{"deny" "sameorigin"}
-                              (str/lower-case (str/trim xfo))))
-      (conj! findings
-             {:title "X-Frame-Options missing or weak"
-              :description (str "X-Frame-Options should be DENY or SAMEORIGIN; "
-                                "actual: " (pr-str xfo) ". Clickjacking via "
-                                "iframe embedding is otherwise unrestricted.")
-              :evidence {:x-frame-options xfo}}))
-    (when-not (and (string? xcto)
-                   (= "nosniff" (str/lower-case (str/trim xcto))))
-      (conj! findings
-             {:title "X-Content-Type-Options missing"
-              :description (str "X-Content-Type-Options should be 'nosniff'; "
-                                "actual: " (pr-str xcto) ". Without it browsers "
-                                "may MIME-sniff responses into executable types.")
-              :evidence {:x-content-type-options xcto}}))
-    (let [max-age (parse-hsts-max-age hsts)
-          subs? (hsts-include-subdomains? hsts)]
-      (cond
-        (nil? max-age)
-        (conj! findings
-               {:title "Strict-Transport-Security missing"
-                :description "HSTS is not advertised; a downgrade attack can strip TLS on the next visit."
-                :evidence {:strict-transport-security hsts}})
+        max-age (parse-hsts-max-age hsts)
+        subs? (hsts-include-subdomains? hsts)
+        hsts-finding (cond
+                       (nil? max-age)
+                       {:title "Strict-Transport-Security missing"
+                        :description "HSTS is not advertised; a downgrade attack can strip TLS on the next visit."
+                        :evidence {:strict-transport-security hsts}}
 
-        (< max-age hsts-min-seconds)
-        (conj! findings
-               {:title "Strict-Transport-Security max-age too short"
-                :description (str "HSTS max-age=" max-age " s is below the "
-                                  "recommended " hsts-min-seconds " s (6 months).")
-                :evidence {:strict-transport-security hsts
-                           :max-age max-age
-                           :min-required hsts-min-seconds}})
+                       (< max-age hsts-min-seconds)
+                       {:title "Strict-Transport-Security max-age too short"
+                        :description (str "HSTS max-age=" max-age " s is below the "
+                                          "recommended " hsts-min-seconds " s (6 months).")
+                        :evidence {:strict-transport-security hsts
+                                   :max-age max-age
+                                   :min-required hsts-min-seconds}}
 
-        (not subs?)
-        (conj! findings
-               {:title "Strict-Transport-Security missing includeSubDomains"
-                :description (str "HSTS is set but does not include subdomains; "
-                                  "subdomains can still be downgraded.")
-                :evidence {:strict-transport-security hsts}})))
-    (when-not (and (string? ref-pol)
-                   (contains? referrer-allowed (str/lower-case (str/trim ref-pol))))
-      (conj! findings
-             {:title "Referrer-Policy missing or too permissive"
-              :description (str "Referrer-Policy should be one of "
-                                (pr-str referrer-allowed)
-                                "; actual: " (pr-str ref-pol)
-                                ". Default browser policy leaks the full URL "
-                                "in cross-origin requests.")
-              :evidence {:referrer-policy ref-pol}}))
-    (when (str/blank? perm-pol)
-      (conj! findings
-             {:title "Permissions-Policy missing"
-              :description "Permissions-Policy is unset; sensitive browser APIs (camera, microphone, geolocation, etc.) are not constrained by allow-list."
-              :evidence {:permissions-policy perm-pol}}))
-    (persistent! findings)))
+                       (not subs?)
+                       {:title "Strict-Transport-Security missing includeSubDomains"
+                        :description (str "HSTS is set but does not include subdomains; "
+                                          "subdomains can still be downgraded.")
+                        :evidence {:strict-transport-security hsts}})]
+    (cond-> []
+      (not (and (string? xfo)
+                (contains? #{"deny" "sameorigin"}
+                           (str/lower-case (str/trim xfo)))))
+      (conj {:title "X-Frame-Options missing or weak"
+             :description (str "X-Frame-Options should be DENY or SAMEORIGIN; "
+                               "actual: " (pr-str xfo) ". Clickjacking via "
+                               "iframe embedding is otherwise unrestricted.")
+             :evidence {:x-frame-options xfo}})
 
-(defn test-security-headers
+      (not (and (string? xcto)
+                (= "nosniff" (str/lower-case (str/trim xcto)))))
+      (conj {:title "X-Content-Type-Options missing"
+             :description (str "X-Content-Type-Options should be 'nosniff'; "
+                               "actual: " (pr-str xcto) ". Without it browsers "
+                               "may MIME-sniff responses into executable types.")
+             :evidence {:x-content-type-options xcto}})
+
+      hsts-finding (conj hsts-finding)
+
+      (not (and (string? ref-pol)
+                (contains? referrer-allowed (str/lower-case (str/trim ref-pol)))))
+      (conj {:title "Referrer-Policy missing or too permissive"
+             :description (str "Referrer-Policy should be one of "
+                               (pr-str referrer-allowed)
+                               "; actual: " (pr-str ref-pol)
+                               ". Default browser policy leaks the full URL "
+                               "in cross-origin requests.")
+             :evidence {:referrer-policy ref-pol}})
+
+      (str/blank? perm-pol)
+      (conj {:title "Permissions-Policy missing"
+             :description "Permissions-Policy is unset; sensitive browser APIs (camera, microphone, geolocation, etc.) are not constrained by allow-list."
+             :evidence {:permissions-policy perm-pol}}))))
+
+(defn test-security-headers!
   "GET / and audit adjacent security headers. Returns Promise<vector of
    findings>."
   [{:keys [target]}]
@@ -596,7 +591,7 @@
               (scan-file-for-secrets file contents)))
           (list-files-recursive dist-dir secrets-file-exts secrets-skip-dirs)))
 
-(defn test-secrets-exposure
+(defn test-secrets-exposure!
   "Walks `web/dist/` (relative to `:ship-dir`) and flags any secret-pattern
    hits. If the dist directory doesn't exist, emits a single :info finding so
    the report records that the scan was skipped."
@@ -657,7 +652,7 @@
               (scan-file-for-log-leaks file contents)))
           (list-files-recursive src-dir server-source-exts server-source-skip-dirs)))
 
-(defn test-server-log-leak
+(defn test-server-log-leak!
   "Walks `api/src/` (relative to `:ship-dir`) and flags log statements that
    interpolate sensitive variable names. Emits a single :info finding when
    the source directory is missing."
@@ -718,7 +713,7 @@
                                      (catch :default _ ""))]
                    (scan-file-for-secrets file contents))))))
 
-(defn test-committed-artifacts-secrets
+(defn test-committed-artifacts-secrets!
   "Walks the target repo for committed log/report artifacts and flags any
    secret-pattern hits. Emits a single :info finding when the repo root is
    missing."
@@ -846,7 +841,7 @@
                     :credentials credentials}))]
           [])))))
 
-(defn test-rate-limiting
+(defn test-rate-limiting!
   "Fires `:rate-limit-requests` (default 100) parallel requests at each
    sensitive endpoint and classifies the response. Returns Promise<vector of
    findings>. Safety: login spam uses obviously-junk credentials; the test
@@ -919,7 +914,7 @@
     :body nil
     :description "non-existent route"}])
 
-(defn test-error-verbosity
+(defn test-error-verbosity!
   "Triggers three error responses and scans each body for verbosity markers.
    Returns Promise<vector of findings>."
   [{:keys [target]}]
@@ -948,7 +943,7 @@
 ;; Orchestration
 ;; ---------------------------------------------------------------------------
 
-(defn- safely
+(defn- safely!
   "Runs `(f)` and resolves to its result (expected: a vector of findings).
    Any exception or rejection collapses to a single :info finding so one
    broken sub-test never aborts the full probe."
@@ -969,15 +964,15 @@
   "Runs all static-review sub-tests sequentially. Returns Promise<seq of
    valid finding maps>."
   [config]
-  (p/let [cors (safely "test-cors" #(test-cors config))
-          csp (safely "test-csp" #(test-csp config))
-          headers (safely "test-security-headers" #(test-security-headers config))
-          secrets (safely "test-secrets-exposure" #(test-secrets-exposure config))
-          log-leak (safely "test-server-log-leak" #(test-server-log-leak config))
-          artifacts (safely "test-committed-artifacts-secrets"
-                            #(test-committed-artifacts-secrets config))
-          rate (safely "test-rate-limiting" #(test-rate-limiting config))
-          errors (safely "test-error-verbosity" #(test-error-verbosity config))]
+  (p/let [cors (safely! "test-cors" #(test-cors! config))
+          csp (safely! "test-csp" #(test-csp! config))
+          headers (safely! "test-security-headers" #(test-security-headers! config))
+          secrets (safely! "test-secrets-exposure" #(test-secrets-exposure! config))
+          log-leak (safely! "test-server-log-leak" #(test-server-log-leak! config))
+          artifacts (safely! "test-committed-artifacts-secrets"
+                             #(test-committed-artifacts-secrets! config))
+          rate (safely! "test-rate-limiting" #(test-rate-limiting! config))
+          errors (safely! "test-error-verbosity" #(test-error-verbosity! config))]
     (->> (concat cors csp headers secrets log-leak artifacts rate errors)
          (filter f/valid?)
          vec)))

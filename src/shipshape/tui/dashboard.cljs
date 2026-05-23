@@ -1,21 +1,22 @@
 (ns shipshape.tui.dashboard
-  "Phase-1 live dashboard widgets for `run-tui`. Renders three stacked
-   regions:
+  "Live dashboard widgets for `run-tui`. The runner owns one blessed
+   screen across the session; this namespace mounts dashboard widgets on
+   it (header, probe list, latest-finding box, footer) and renders
+   snapshots passed in by the runner.
 
-     - a header line with target, websocket URL, and elapsed time
-     - a probe status table (one row per probe with state + counts)
-     - the latest finding's summary (severity-coloured)
-
-   The runner owns the state atom and calls `render!` after every update.
-   Widgets do not poll; they just reflect the snapshot they are handed."
-  (:require ["neo-blessed" :as blessed]
+   Per-probe rows show a status glyph + name + finding count. The probe
+   list is selectable; the runner queries `selected-probe` and binds `s`
+   (skip) / `r` (rerun) on the selected row."
+  (:require ["neo-blessed$default" :as blessed]
             [clojure.string :as str]))
 
 (def ^:private state-glyphs
-  {:pending "[ ]"
-   :running "[*]"
-   :done    "[v]"
-   :error   "[x]"})
+  {:pending   "[ ]"
+   :running   "[*]"
+   :done      "[v]"
+   :error     "[x]"
+   :skipped   "[-]"
+   :rerunning "[~]"})
 
 (def ^:private severity-colors
   {:critical "red"
@@ -57,13 +58,8 @@
          "   WS: " (:ws config)
          "   Elapsed: " elapsed)))
 
-(defn- probes-text [snapshot]
-  (let [rows (->> (:probes snapshot)
-                  (map status-row)
-                  (str/join "\n"))]
-    (if (str/blank? rows)
-      "(no probes registered)"
-      rows)))
+(defn- probe-items [{:keys [probes]}]
+  (mapv status-row probes))
 
 (defn- latest-finding-text [{:keys [latest-finding]}]
   (if-not latest-finding
@@ -74,30 +70,44 @@
            (when endpoint (str "\n  " endpoint))
            (when description (str "\n  " description))))))
 
-(defn create-screen
-  "Builds the live dashboard screen. Returns a map of `{:screen :header
-   :probes :latest :footer}` whose widgets are already wired into the
-   screen. Callers must invoke `render!` to update."
+(defn new-screen!
+  "Creates a fresh blessed screen. The runner calls this once per session
+   and reuses the screen across picker/dashboard/browser phases.
+
+   smartCSR is deliberately OFF: it's blessed's per-cell rendering
+   optimisation, but with our multi-pane layout it leaves phantom
+   characters behind when adjacent panes' content shrinks. The cost is
+   slightly more bytes to the terminal per redraw — invisible at human
+   speeds, worth it for a clean view."
   []
-  (let [screen (blessed/screen
-                #js {:smartCSR true
-                     :title "shipshapesec"
-                     :fullUnicode true})
-        header (blessed/box
+  (blessed/screen
+   #js {:smartCSR false
+        :title "shipshapesec"
+        :fullUnicode true}))
+
+(defn mount!
+  "Mounts dashboard widgets onto `screen`. Returns the widget map. Probes
+   widget is a list so the user can navigate rows with up/down/j/k while
+   probes are running."
+  [screen]
+  (let [header (blessed/box
                 #js {:parent screen
                      :top 0 :left 0 :right 0 :height 3
                      :border #js {:type "line"}
                      :tags true
                      :content ""
                      :padding #js {:left 1 :right 1}})
-        probes (blessed/box
+        probes (blessed/list
                 #js {:parent screen
                      :top 3 :left 0 :right 0 :height "40%"
                      :label " Probes "
                      :border #js {:type "line"}
                      :tags true
-                     :content ""
-                     :padding #js {:left 1 :right 1}})
+                     :keys true
+                     :vi true
+                     :mouse true
+                     :scrollable true
+                     :style #js {:selected #js {:bg "blue" :fg "white"}}})
         latest (blessed/box
                 #js {:parent screen
                      :top "50%" :left 0 :right 0 :bottom 3
@@ -111,7 +121,7 @@
                      :left 0 :right 0 :bottom 0 :height 3
                      :border #js {:type "line"}
                      :tags true
-                     :content " [q] quit   [enter] browser (after run)"
+                     :content " [jk] nav  [s] skip selected  [r] rerun selected  [q] stop & browse"
                      :padding #js {:left 1 :right 1}})]
     {:screen screen
      :header header
@@ -120,13 +130,46 @@
      :footer footer}))
 
 (defn render!
-  "Pushes the latest `snapshot` into each widget and asks the screen to
-   redraw."
+  "Pushes `snapshot` into each widget and asks the screen to redraw. The
+   selected row index is honoured so the cursor sticks during reflows.
+
+   `setItems` and `select` both emit `select item` on the list, which a
+   caller-side handler will typically re-route into another `render!`
+   — set `_dashboard_rendering` on the screen as a re-entry flag so the
+   handler can bail out for the duration of this call."
   [{:keys [screen header probes latest]} snapshot]
+  (set! (.-_dashboard_rendering screen) true)
   (.setContent header (header-text snapshot))
-  (.setContent probes (probes-text snapshot))
+  (.setItems probes (clj->js (probe-items snapshot)))
+  (when-let [idx (:selected-idx snapshot)]
+    (.select probes idx))
+  (set! (.-_dashboard_rendering screen) false)
   (.setContent latest (latest-finding-text snapshot))
   (.render screen))
+
+(defn rendering?
+  "True while `render!` is mid-call, so a `select item` handler can skip
+   the recursive re-render path."
+  [{:keys [screen]}]
+  (boolean (.-_dashboard_rendering screen)))
+
+(defn detach!
+  "Tears widgets off the screen so the next phase can repaint."
+  [widgets]
+  (doseq [k [:header :probes :latest :footer]
+          :let [w (get widgets k)]
+          :when w]
+    (.detach w))
+  (.render (:screen widgets)))
+
+(defn create-screen!
+  "Back-compat shim: creates a screen AND mounts the dashboard widgets
+   on it in one shot. Retained so existing callers compile; the session
+   runner uses `new-screen!` + `mount!` separately for the multi-phase
+   flow."
+  []
+  (let [screen (new-screen!)]
+    (assoc (mount! screen) :screen screen)))
 
 (defn destroy!
   "Tears the screen down so the terminal returns to its previous state."

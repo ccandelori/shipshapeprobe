@@ -329,8 +329,6 @@
     (str (subs s 0 n) "...")
     (or s "")))
 
-(defn- lower [s]
-  (when s (str/lower-case s)))
 
 (defn payload-reflected?
   "True when `payload` appears verbatim (un-encoded) in `body`. HTML-encoded
@@ -345,7 +343,7 @@
   "True when `body` contains any of the known SQL-error fingerprints
    (case-insensitive)."
   [body]
-  (when-let [lb (lower body)]
+  (when-let [lb (some-> body str/lower-case)]
     (boolean (some #(str/includes? lb %) sqli-error-patterns))))
 
 (defn timing-anomaly?
@@ -363,18 +361,15 @@
   [n]
   (string-of-length n "A"))
 
-(defn- url-encode [s]
-  (js/encodeURIComponent s))
-
 (defn build-query-url
   "Appends `?param=encoded(value)` to `base`."
   [base param value]
-  (str base "?" (name param) "=" (url-encode value)))
+  (str base "?" (name param) "=" (js/encodeURIComponent value)))
 
 (defn build-path-url
   "Appends an encoded path segment to `base`."
   [base value]
-  (str base (url-encode value)))
+  (str base (js/encodeURIComponent value)))
 
 (defn substitute-payload
   "Walks a body template replacing every `\"__PAYLOAD__\"` leaf with
@@ -408,7 +403,7 @@
 (defn stack-trace-present?
   "Heuristic for an unredacted server stack trace in the response body."
   [body]
-  (when-let [lb (lower body)]
+  (when-let [lb (some-> body str/lower-case)]
     (boolean
      (or (str/includes? lb "    at ")
          (str/includes? lb "stack trace")
