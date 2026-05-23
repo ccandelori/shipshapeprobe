@@ -25,8 +25,8 @@ import (
 //	...
 func writeText(w io.Writer, findings []*finding.Finding, color bool) error {
 	if len(findings) == 0 {
-		fmt.Fprintln(w, "(no findings)")
-		return nil
+		_, err := fmt.Fprintln(w, "(no findings)")
+		return err
 	}
 	// Column widths.
 	const sevW = 9 // "CRITICAL " (longest + 1)
@@ -35,16 +35,16 @@ func writeText(w io.Writer, findings []*finding.Finding, color bool) error {
 	}, 16)
 	titleW := 80
 	// Header.
-	fmt.Fprintln(w, header(sevW, catW, titleW, color))
-	fmt.Fprintln(w, divider(sevW+catW+titleW+4, color))
+	_, _ = fmt.Fprintln(w, header(sevW, catW, titleW, color))
+	_, _ = fmt.Fprintln(w, divider(sevW+catW+titleW+4, color))
 
 	for _, f := range findings {
-		fmt.Fprintln(w, formatRow(f, sevW, catW, titleW, color))
+		_, _ = fmt.Fprintln(w, formatRow(f, sevW, catW, titleW, color))
 	}
 
 	// Trailing summary line.
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, summaryLine(findings, color))
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, summaryLine(findings, color))
 	return nil
 }
 

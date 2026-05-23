@@ -96,11 +96,11 @@ func writeDiffText(w io.Writer, p DiffPayload, color bool) error {
 	}
 	dim := func(s string) string { return dimText(s, color) }
 
-	fmt.Fprintln(w, bold(fmt.Sprintf("diff %s → %s", p.From, p.To)))
-	fmt.Fprintln(w, dim(fmt.Sprintf(
+	_, _ = fmt.Fprintln(w, bold(fmt.Sprintf("diff %s → %s", p.From, p.To)))
+	_, _ = fmt.Fprintln(w, dim(fmt.Sprintf(
 		"  new=%d  fixed=%d  persistent=%d",
 		p.Counts["new"], p.Counts["fixed"], p.Counts["persistent"])))
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w)
 
 	renderSection := func(label string, findings []*finding.Finding, accent lipgloss.Color) {
 		if len(findings) == 0 {
@@ -110,11 +110,11 @@ func writeDiffText(w io.Writer, p DiffPayload, color bool) error {
 		if color {
 			hdr = lipgloss.NewStyle().Bold(true).Foreground(accent).Render(hdr)
 		}
-		fmt.Fprintln(w, hdr)
+		_, _ = fmt.Fprintln(w, hdr)
 		for _, f := range findings {
-			fmt.Fprintln(w, "  "+formatRow(f, 9, 16, 80, color))
+			_, _ = fmt.Fprintln(w, "  "+formatRow(f, 9, 16, 80, color))
 		}
-		fmt.Fprintln(w)
+		_, _ = fmt.Fprintln(w)
 	}
 	renderSection("NEW", p.New, "#F38BA8")
 	renderSection("FIXED", p.Fixed, "#A6E3A1")
