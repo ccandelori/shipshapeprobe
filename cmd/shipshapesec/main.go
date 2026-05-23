@@ -26,6 +26,7 @@ import (
 	_ "shipshapesec/internal/probes/deps"
 	_ "shipshapesec/internal/probes/input"
 	_ "shipshapesec/internal/probes/static"
+	_ "shipshapesec/internal/probes/ws"
 )
 
 const helpText = `shipshapesec - security probe TUI for Ship

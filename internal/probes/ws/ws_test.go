@@ -1,0 +1,159 @@
+package ws
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/coder/websocket"
+
+	"shipshapesec/internal/config"
+	"shipshapesec/internal/finding"
+	"shipshapesec/internal/httpclient"
+	"shipshapesec/internal/probes"
+	"shipshapesec/internal/severity"
+)
+
+// wsServer returns a minimal WebSocket server that accepts upgrades
+// according to opts. healthy controls /health responses.
+type wsServerOpts struct {
+	requireCookie  bool
+	rejectAll      bool
+	dropConnection bool
+}
+
+func wsServer(t *testing.T, opts wsServerOpts, healthy *atomic.Bool) (*httptest.Server, string) {
+	t.Helper()
+	healthy.Store(true)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		if healthy.Load() {
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		w.WriteHeader(500)
+	})
+	mux.HandleFunc("/collaboration/", func(w http.ResponseWriter, r *http.Request) {
+		if opts.rejectAll {
+			http.Error(w, "rejected", 401)
+			return
+		}
+		if opts.requireCookie && r.Header.Get("Cookie") == "" {
+			http.Error(w, "no cookie", 401)
+			return
+		}
+		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		if opts.dropConnection {
+			_ = c.Close(websocket.StatusInternalError, "boom")
+			return
+		}
+		// Stay open until client closes.
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		for {
+			_, _, err := c.Read(ctx)
+			if err != nil {
+				_ = c.CloseNow()
+				return
+			}
+		}
+	})
+	srv := httptest.NewServer(mux)
+	u, _ := url.Parse(srv.URL)
+	wsURL := "ws://" + u.Host
+	return srv, wsURL
+}
+
+func TestUnauthConnectionFlagsHigh(t *testing.T) {
+	var healthy atomic.Bool
+	srv, wsBase := wsServer(t, wsServerOpts{}, &healthy)
+	defer srv.Close()
+
+	rc := probes.RunContext{
+		Cfg:           config.Config{Target: srv.URL, WS: wsBase},
+		HTTP:          httpclient.New(),
+		SessionCookie: "session_id=test",
+		WSDocID:       "doc-1",
+		WSDocType:     "wiki",
+	}
+	f := testUnauthConnection(context.Background(), rc)
+	if f == nil {
+		t.Fatal("expected finding when server accepts unauth")
+	}
+	if f.Severity != severity.High {
+		t.Errorf("severity = %q; want high", f.Severity)
+	}
+}
+
+func TestUnauthConnectionQuietWhenRejected(t *testing.T) {
+	var healthy atomic.Bool
+	srv, wsBase := wsServer(t, wsServerOpts{rejectAll: true}, &healthy)
+	defer srv.Close()
+	rc := probes.RunContext{
+		Cfg:           config.Config{Target: srv.URL, WS: wsBase},
+		HTTP:          httpclient.New(),
+		SessionCookie: "session_id=test",
+		WSDocID:       "doc-1",
+		WSDocType:     "wiki",
+	}
+	if got := testUnauthConnection(context.Background(), rc); got != nil {
+		t.Errorf("expected nil; got: %+v", got)
+	}
+}
+
+func TestCrashDetected(t *testing.T) {
+	if crashDetected(sendWatchResult{Closed: false}) {
+		t.Error("not closed -> no crash")
+	}
+	if crashDetected(sendWatchResult{Closed: true, CloseCode: 1000}) {
+		t.Error("1000 (normal) -> no crash")
+	}
+	if !crashDetected(sendWatchResult{Closed: true, CloseCode: 1011}) {
+		t.Error("1011 -> crash")
+	}
+}
+
+func TestSecureRejection(t *testing.T) {
+	if !secureRejection(ConnectResult{HTTPStatus: 429}) {
+		t.Error("429 should be rejection")
+	}
+	if !secureRejection(ConnectResult{Closed: true, CloseCode: 1008}) {
+		t.Error("1008 (policy) should be rejection")
+	}
+	if secureRejection(ConnectResult{Opened: true, HTTPStatus: 0}) {
+		t.Error("open connection is not a rejection")
+	}
+}
+
+func TestRunWithoutSessionCookieSkips(t *testing.T) {
+	rc := probes.RunContext{
+		Cfg:  config.Config{Target: "http://example.invalid"},
+		HTTP: httpclient.New(),
+	}
+	out, err := Probe{}.Run(context.Background(), rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) == 0 || out[0].Severity != severity.Info {
+		t.Errorf("expected single :info skip; got %v", titlesOf(out))
+	}
+	if !strings.Contains(out[0].Title, "Skipped") {
+		t.Errorf("title = %q", out[0].Title)
+	}
+}
+
+func titlesOf(fs []*finding.Finding) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.Title
+	}
+	return out
+}
