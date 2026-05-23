@@ -90,16 +90,10 @@ var (
 				BorderForeground(palette.Mauve).
 				Padding(0, 1)
 
-	inputBorderStyle = lipgloss.NewStyle().
-				Border(lipgloss.NormalBorder()).
-				BorderForeground(palette.Surface1).
-				Padding(0, 1)
-
 	inputFocusedBorderStyle = lipgloss.NewStyle().
 				Border(lipgloss.NormalBorder()).
 				BorderForeground(palette.Lavender).
 				Padding(0, 1)
-
 )
 
 // Per-severity badge styles (filled pills). The dark-on-bright pairing

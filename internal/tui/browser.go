@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -332,10 +333,12 @@ func (b *browserModel) renderList(listW, listH int) string {
 }
 
 // renderListRow lays out one row as:
-//   [▌] [ SEV ] title…padded                   (selected — left bar + bg)
-//    ·  [ SEV ] title                           (unselected — severity badge + dim title)
+//   ▌ [ SEV ] title…                            (selected — left bar + bg)
+//     [ SEV ] title                             (unselected — severity badge + dim title)
 //
-// The badge is a fixed-width pill so titles always line up vertically.
+// The badge is a fixed-width pill so titles line up vertically. All
+// length math is in runes so multi-byte characters (e.g., '…') don't
+// blow up the pad arithmetic.
 func renderListRow(f *finding.Finding, width int, selected bool) string {
 	badge := severityBadge(f.Severity)
 	const badgeVisible = 10 // " CRITICAL " — pill outer width
@@ -348,23 +351,42 @@ func renderListRow(f *finding.Finding, width int, selected bool) string {
 	if avail < 4 {
 		avail = 4
 	}
-	if len(title) > avail {
-		title = title[:avail-1] + "…"
-	}
+	title = truncateRunes(title, avail)
+	titlePadded := padRunes(title, avail)
 
 	var bar, body string
 	if selected {
 		bar = selectionBarStyle.Render("▌ ")
-		titlePadded := title + strings.Repeat(" ", avail-len(title))
-		// The badge keeps its own bg; the body gets the selection bg.
 		body = badge + selectionStyle.Render(" "+titlePadded)
 	} else {
 		bar = "  "
-		titlePadded := title + strings.Repeat(" ", avail-len(title))
-		titleStyled := subtleStyle.Render(titlePadded)
-		body = badge + " " + titleStyled
+		body = badge + " " + subtleStyle.Render(titlePadded)
 	}
 	return bar + body
+}
+
+// truncateRunes returns s clipped to at most w visible runes, ending
+// with '…' when truncation happens. Safe for multi-byte input.
+func truncateRunes(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= w {
+		return s
+	}
+	rs := []rune(s)
+	return string(rs[:w-1]) + "…"
+}
+
+// padRunes returns s right-padded with spaces so its visible-rune width
+// is exactly w. Truncates if s is already longer (shouldn't happen if
+// the caller truncateRunes'd first, but defensive).
+func padRunes(s string, w int) string {
+	n := utf8.RuneCountInString(s)
+	if n >= w {
+		return string([]rune(s)[:w])
+	}
+	return s + strings.Repeat(" ", w-n)
 }
 
 func (b *browserModel) renderDetail(detailW, listH int) string {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -224,23 +225,35 @@ func (m *pickerModel) renderField(idx int, label string) string {
 	if focused {
 		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Render("▎")
 	}
-	labelStyled := lipgloss.NewStyle().
-		Width(34).
-		Foreground(palette.Subtext1).
-		Render(label)
+	labelText := padToRunes(label, 34)
 	if focused {
-		labelStyled = lipgloss.NewStyle().
-			Width(34).
+		labelText = lipgloss.NewStyle().
 			Foreground(palette.Lavender).
 			Bold(true).
-			Render(label)
+			Render(labelText)
+	} else {
+		labelText = lipgloss.NewStyle().
+			Foreground(palette.Subtext1).
+			Render(labelText)
 	}
+	// Render the textinput inline; the left ▎ bar is the focus
+	// indicator, no border needed.
 	input := m.inputs[idx].View()
-	borderS := inputBorderStyle
-	if focused {
-		borderS = inputFocusedBorderStyle
+	return bar + " " + labelText + " " + input
+}
+
+// padToRunes returns s right-padded with spaces so its visible width
+// is exactly w runes. Truncates with '…' when s is already longer.
+func padToRunes(s string, w int) string {
+	n := utf8.RuneCountInString(s)
+	if n == w {
+		return s
 	}
-	return bar + " " + labelStyled + borderS.Render(input)
+	if n > w {
+		rs := []rune(s)
+		return string(rs[:w-1]) + "…"
+	}
+	return s + strings.Repeat(" ", w-n)
 }
 
 func (m *pickerModel) renderProbeRow(absIdx, _ int, cat finding.Category) string {
