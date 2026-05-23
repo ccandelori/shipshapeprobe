@@ -24,6 +24,7 @@ import (
 	// imports below are what makes them discoverable to the runner.
 	_ "shipshapesec/internal/probes/auth"
 	_ "shipshapesec/internal/probes/deps"
+	_ "shipshapesec/internal/probes/input"
 	_ "shipshapesec/internal/probes/static"
 )
 
