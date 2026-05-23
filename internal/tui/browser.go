@@ -34,17 +34,18 @@ import (
 //     lipgloss soft-wrapping; the original viewport-based approach
 //     started at 0x0 and didn't pick up its dimensions in time.
 type browserModel struct {
-	findings  []*finding.Finding
-	filterSev severity.Level // None = all
-	filterCat finding.Category
-	query     string
-	visible   []*finding.Finding
-	cursor    int
-	searching bool
-	searchIn  textinput.Model
-	flashMsg  string
-	width     int
-	height    int
+	findings     []*finding.Finding
+	filterSev    severity.Level // None = all
+	filterCat    finding.Category
+	query        string
+	visible      []*finding.Finding
+	cursor       int
+	detailScroll int // top line of the detail viewport
+	searching    bool
+	searchIn     textinput.Model
+	flashMsg     string
+	width        int
+	height       int
 }
 
 // browserActionMsg is the result the top-level model consumes when the
@@ -125,9 +126,46 @@ func (b *browserModel) Update(msg tea.Msg) (*browserModel, tea.Cmd) {
 		case "k", "up":
 			b.move(-1)
 			return b, nil
+		case "pgdown", " ":
+			b.scrollDetail(b.detailPageStep())
+			return b, nil
+		case "pgup":
+			b.scrollDetail(-b.detailPageStep())
+			return b, nil
+		case "ctrl+d":
+			b.scrollDetail(b.detailPageStep() / 2)
+			return b, nil
+		case "ctrl+u":
+			b.scrollDetail(-b.detailPageStep() / 2)
+			return b, nil
+		case "g":
+			b.detailScroll = 0
+			return b, nil
+		case "G":
+			b.detailScroll = 1 << 30 // clamped down to maxScroll on render
+			return b, nil
 		}
 	}
 	return b, nil
+}
+
+// detailPageStep returns the line count for a full-page detail scroll.
+// Conservative default for narrow / unset terminals so we never end up
+// with a 0-step that wedges the user.
+func (b *browserModel) detailPageStep() int {
+	step := b.height - 8
+	if step < 4 {
+		step = 4
+	}
+	return step
+}
+
+func (b *browserModel) scrollDetail(delta int) {
+	b.detailScroll += delta
+	if b.detailScroll < 0 {
+		b.detailScroll = 0
+	}
+	// Upper bound is clamped at render time when we know totalLines.
 }
 
 func (b *browserModel) move(delta int) {
@@ -135,6 +173,7 @@ func (b *browserModel) move(delta int) {
 		return
 	}
 	b.cursor = (b.cursor + delta + len(b.visible)) % len(b.visible)
+	b.detailScroll = 0 // new finding selected, jump to top of its detail
 }
 
 var (
@@ -197,6 +236,7 @@ func (b *browserModel) refilter() {
 	if b.cursor >= len(out) {
 		b.cursor = max(0, len(out)-1)
 	}
+	b.detailScroll = 0
 }
 
 func (b *browserModel) current() *finding.Finding {
@@ -276,6 +316,7 @@ func (b *browserModel) renderHeader(width int) string {
 func (b *browserModel) renderFooter(width int) string {
 	help := keyHints(
 		[2]string{"jk", "nav"},
+		[2]string{"pgup/pgdn", "scroll detail"},
 		[2]string{"s", "sev"},
 		[2]string{"c", "cat"},
 		[2]string{"/", "search"},
@@ -405,15 +446,64 @@ func (b *browserModel) renderDetail(detailW, listH int) string {
 	} else {
 		body = detailText(f, innerW)
 	}
-	// Clip body to innerH rows so the detail box never overflows.
-	lines := strings.Split(body, "\n")
-	if len(lines) > innerH {
-		lines = lines[:innerH]
+	allLines := strings.Split(body, "\n")
+	total := len(allLines)
+
+	maxScroll := total - innerH
+	if maxScroll < 0 {
+		maxScroll = 0
 	}
+	if b.detailScroll > maxScroll {
+		b.detailScroll = maxScroll
+	}
+	if b.detailScroll < 0 {
+		b.detailScroll = 0
+	}
+
+	start := b.detailScroll
+	end := start + innerH
+	if end > total {
+		end = total
+	}
+	lines := make([]string, 0, innerH)
+	lines = append(lines, allLines[start:end]...)
 	for len(lines) < innerH {
 		lines = append(lines, "")
 	}
+
+	// Replace the top / bottom lines with scroll indicators when there
+	// is content above / below. Keeps the box height stable.
+	if b.detailScroll > 0 && len(lines) > 0 {
+		lines[0] = scrollIndicator("▴", b.detailScroll, innerW)
+	}
+	if end < total && len(lines) > 1 {
+		lines[len(lines)-1] = scrollIndicator("▾", total-end, innerW)
+	}
+
 	return borderStyle.Width(detailW).Height(listH).Render(strings.Join(lines, "\n"))
+}
+
+// scrollIndicator renders a centred "▴ N more above" / "▾ N more
+// below" hint, padded to width w so the row matches the rest of the
+// pane.
+func scrollIndicator(arrow string, n, w int) string {
+	noun := "lines"
+	if n == 1 {
+		noun = "line"
+	}
+	text := fmt.Sprintf("%s %d more %s", arrow, n, noun)
+	textRunes := utf8.RuneCountInString(text)
+	pad := (w - textRunes) / 2
+	if pad < 0 {
+		pad = 0
+	}
+	right := w - textRunes - pad
+	if right < 0 {
+		right = 0
+	}
+	return strings.Repeat(" ", pad) +
+		lipgloss.NewStyle().Foreground(palette.Overlay1).Italic(true).Render(text) +
+		strings.Repeat(" ", right)
 }
 
 // detailText renders a finding into a multi-line block. Width drives
