@@ -1,38 +1,36 @@
-node_modules/
+# Go build artifacts
+/shipshapesec
+/dist/
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Reports + scratch
 reports/
 out/
+
+# OS / editor
 .DS_Store
-*.log
-.nbb/
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env
+.env
+
+# Stragglers from the previous Clojure/nbb implementation; safe to delete
+node_modules/
 .cpcache/
-.nrepl-port
-.claude/worktrees/
 .clj-kondo/
 .lsp/
-
-# Project uses npm (see run.sh); reject stray pnpm/yarn lockfiles.
-pnpm-lock.yaml
-yarn.lock
+.nrepl-port
+.nbb/
 
 # Logs
-logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-dev-debug.log
-# Dependency directories
-# Environment variables
-.env
-# Editor directories and files
-.idea
-.vscode
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-# OS specific
+*.log
+logs/
 
-# Task files
-# tasks.json
-# tasks/ 
+# Claude
+.claude/worktrees/
