@@ -74,7 +74,7 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 	if opts.Cfg.Target != "" {
 		admin := auth.BootstrapAdmin(ctx, httpDoer, opts.Cfg)
 		if admin.Err != nil {
-			fmt.Fprintln(stderr, "shared-session bootstrap failed; probes will run unauthenticated.", admin.Err)
+			_, _ = fmt.Fprintln(stderr, "shared-session bootstrap failed; probes will run unauthenticated.", admin.Err)
 		} else {
 			rc.SessionJar = admin.Jar
 			rc.SessionCookie = admin.CookieHeader
@@ -82,7 +82,7 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 		}
 		non := auth.BootstrapNonAdmin(ctx, httpDoer, opts.Cfg)
 		if non.Err != nil {
-			fmt.Fprintln(stderr, "non-admin-session bootstrap failed; privilege-escalation probe will skip.", non.Err)
+			_, _ = fmt.Fprintln(stderr, "non-admin-session bootstrap failed; privilege-escalation probe will skip.", non.Err)
 		} else {
 			rc.NonAdminJar = non.Jar
 			rc.NonAdminCookie = non.CookieHeader
@@ -109,10 +109,10 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 	aggregate := make([]*finding.Finding, 0, 64)
 	for b := range results {
 		if b.err != nil {
-			fmt.Fprintf(stderr, "probe %s errored: %v\n", b.category, b.err)
+			_, _ = fmt.Fprintf(stderr, "probe %s errored: %v\n", b.category, b.err)
 		}
 		for _, f := range b.findings {
-			fmt.Fprintln(stdout, formatStreamLine(b.category, f))
+			_, _ = fmt.Fprintln(stdout, formatStreamLine(b.category, f))
 			aggregate = append(aggregate, f)
 		}
 	}
@@ -136,15 +136,15 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 		}
 		result.MDPath = mdPath
 
-		fmt.Fprintln(stdout)
-		fmt.Fprintf(stdout, "%d findings written to:\n", len(aggregate))
-		fmt.Fprintf(stdout, "  %s\n", jsonPath)
-		fmt.Fprintf(stdout, "  %s\n", mdPath)
+		_, _ = fmt.Fprintln(stdout)
+		_, _ = fmt.Fprintf(stdout, "%d findings written to:\n", len(aggregate))
+		_, _ = fmt.Fprintf(stdout, "  %s\n", jsonPath)
+		_, _ = fmt.Fprintf(stdout, "  %s\n", mdPath)
 		maxLabel := "none"
 		if max != severity.None {
 			maxLabel = string(max)
 		}
-		fmt.Fprintf(stdout, "exit-code=%d max-severity=%s\n", result.ExitCode, maxLabel)
+		_, _ = fmt.Fprintf(stdout, "exit-code=%d max-severity=%s\n", result.ExitCode, maxLabel)
 	}
 
 	return result, nil

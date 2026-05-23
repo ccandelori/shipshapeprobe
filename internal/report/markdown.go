@@ -19,7 +19,6 @@ import (
 var (
 	corsCspNeedles = []string{"csp", "cors"}
 	secretNeedles  = []string{"secret"}
-	rateNeedles    = []string{"rate"}
 	verboseNeedles = []string{"verbose", "error"}
 )
 

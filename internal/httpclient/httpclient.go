@@ -154,7 +154,7 @@ func (c *Client) Do(ctx context.Context, r Request) Response {
 		out.DurationMs = durationMs()
 		return out
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {

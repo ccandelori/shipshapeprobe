@@ -28,9 +28,6 @@ var (
 			BorderForeground(lipgloss.Color("#444444")).
 			Padding(0, 1)
 
-	focusedBorderStyle = borderStyle.
-				BorderForeground(lipgloss.Color("#5F87FF"))
-
 	severityStyle = map[severity.Level]lipgloss.Style{
 		severity.Critical: lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F5F")).Bold(true),
 		severity.High:     lipgloss.NewStyle().Foreground(lipgloss.Color("#FF8787")),

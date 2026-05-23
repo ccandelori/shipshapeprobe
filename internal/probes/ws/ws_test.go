@@ -40,11 +40,11 @@ func wsServer(t *testing.T, opts wsServerOpts, healthy *atomic.Bool) (*httptest.
 	})
 	mux.HandleFunc("/collaboration/", func(w http.ResponseWriter, r *http.Request) {
 		if opts.rejectAll {
-			http.Error(w, "rejected", 401)
+			http.Error(w, "rejected", http.StatusUnauthorized)
 			return
 		}
 		if opts.requireCookie && r.Header.Get("Cookie") == "" {
-			http.Error(w, "no cookie", 401)
+			http.Error(w, "no cookie", http.StatusUnauthorized)
 			return
 		}
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})

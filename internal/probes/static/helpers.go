@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"shipshapesec/internal/finding"
-	"shipshapesec/internal/severity"
 )
 
 // ciHeader returns the value of `name` from `headers`, looked up
@@ -51,12 +50,3 @@ func formatAny(v any) string {
 	return fmt.Sprint(v)
 }
 
-// sevOf is shorthand for the type conversion the spec builders below
-// use a lot. Returns severity.None for unknown strings.
-func sevOf(s string) severity.Level {
-	l := severity.Level(s)
-	if !severity.IsValid(l) {
-		return severity.None
-	}
-	return l
-}

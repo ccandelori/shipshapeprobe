@@ -173,7 +173,7 @@ func TestDoHeadersForwarded(t *testing.T) {
 func TestDoNoFollowRedirects(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/from" {
-			http.Redirect(w, r, "/to", 302)
+			http.Redirect(w, r, "/to", http.StatusFound)
 			return
 		}
 		w.WriteHeader(200)
@@ -181,7 +181,7 @@ func TestDoNoFollowRedirects(t *testing.T) {
 	defer srv.Close()
 
 	resp := New().Do(context.Background(), Request{URL: srv.URL + "/from"})
-	if resp.Status != 302 {
+	if resp.Status != http.StatusFound {
 		t.Errorf("default should not follow redirects; Status = %d", resp.Status)
 	}
 }
@@ -189,7 +189,7 @@ func TestDoNoFollowRedirects(t *testing.T) {
 func TestDoFollowRedirectsWhenOpted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/from" {
-			http.Redirect(w, r, "/to", 302)
+			http.Redirect(w, r, "/to", http.StatusFound)
 			return
 		}
 		_, _ = w.Write([]byte("landed"))

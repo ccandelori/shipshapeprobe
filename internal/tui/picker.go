@@ -220,17 +220,13 @@ func (m *pickerModel) View() string {
 	}
 
 	b.WriteString("\n")
-	startLabel := "  Start  "
-	quitLabel := "  Quit  "
+	startLabel := blurredStyle.Render("[ Start ]")
+	quitLabel := blurredStyle.Render("[ Quit ]")
 	if m.onStart() {
 		startLabel = focusedStyle.Render("[ Start ]")
-	} else {
-		startLabel = blurredStyle.Render("[ Start ]")
 	}
 	if m.onQuit() {
 		quitLabel = focusedStyle.Render("[ Quit ]")
-	} else {
-		quitLabel = blurredStyle.Render("[ Quit ]")
 	}
 	b.WriteString("  " + startLabel + "    " + quitLabel + "\n")
 	b.WriteString("\n" + helpStyle.Render("Defaults pre-filled from CLI flags + ~/.shipshapesec.json. Credentials are NOT persisted."))

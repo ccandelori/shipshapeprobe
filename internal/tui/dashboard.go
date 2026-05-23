@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -26,10 +25,7 @@ type dashboardModel struct {
 	count     map[finding.Category]int
 	findings  []*finding.Finding
 	startedAt time.Time
-	width     int
-	height    int
 	tickN     int
-	mu        sync.Mutex
 }
 
 func newDashboard(cfg config.Config, doer httpclient.Doer, ps []probes.Probe) *dashboardModel {
@@ -53,8 +49,6 @@ type bootstrapDoneMsg struct {
 	Admin auth.Session
 	Non   auth.Session
 }
-
-type probeStartedMsg struct{ Category finding.Category }
 
 type probeDoneMsg struct {
 	Category finding.Category
