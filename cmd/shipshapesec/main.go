@@ -22,6 +22,7 @@ import (
 
 	// Each probe registers itself in its init() block; the blank
 	// imports below are what makes them discoverable to the runner.
+	_ "shipshapesec/internal/probes/auth"
 	_ "shipshapesec/internal/probes/deps"
 )
 

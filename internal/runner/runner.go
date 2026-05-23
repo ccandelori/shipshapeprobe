@@ -18,6 +18,7 @@ import (
 	"shipshapesec/internal/finding"
 	"shipshapesec/internal/httpclient"
 	"shipshapesec/internal/probes"
+	"shipshapesec/internal/probes/auth"
 	"shipshapesec/internal/report"
 	"shipshapesec/internal/severity"
 )
@@ -61,10 +62,31 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 	if stderr == nil {
 		stderr = &nullWriter{}
 	}
+	httpDoer := opts.HTTP
+	if httpDoer == nil {
+		httpDoer = httpclient.New()
+	}
 
 	rc := probes.RunContext{
 		Cfg:  opts.Cfg,
-		HTTP: opts.HTTP,
+		HTTP: httpDoer,
+	}
+	if opts.Cfg.Target != "" {
+		admin := auth.BootstrapAdmin(ctx, httpDoer, opts.Cfg)
+		if admin.Err != nil {
+			fmt.Fprintln(stderr, "shared-session bootstrap failed; probes will run unauthenticated.", admin.Err)
+		} else {
+			rc.SessionJar = admin.Jar
+			rc.SessionCookie = admin.CookieHeader
+			rc.CSRFToken = admin.CSRFToken
+		}
+		non := auth.BootstrapNonAdmin(ctx, httpDoer, opts.Cfg)
+		if non.Err != nil {
+			fmt.Fprintln(stderr, "non-admin-session bootstrap failed; privilege-escalation probe will skip.", non.Err)
+		} else {
+			rc.NonAdminJar = non.Jar
+			rc.NonAdminCookie = non.CookieHeader
+		}
 	}
 
 	type batch struct {
