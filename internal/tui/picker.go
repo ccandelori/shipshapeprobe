@@ -20,10 +20,9 @@ type pickerModel struct {
 	probesSel []bool
 	probeCats []finding.Category
 
-	focusIdx int // 0..len(inputs)-1: input fields, then probes, then [Start], then [Quit]
+	focusIdx int // inputs first, then probes, then [Start], then [Quit]
 }
 
-// Field labels — order matches the Clojure picker.
 var pickerFieldDefs = []struct {
 	key   string
 	label string
@@ -54,7 +53,11 @@ func newPicker(cfg config.Config) *pickerModel {
 		ti := textinput.New()
 		ti.Prompt = ""
 		ti.CharLimit = 256
-		ti.Width = 40
+		ti.Width = 44
+		ti.PromptStyle = focusedStyle
+		ti.TextStyle = textStyle
+		ti.PlaceholderStyle = subtleStyle
+		ti.Cursor.Style = lipgloss.NewStyle().Foreground(palette.Mauve)
 		ti.SetValue(values[d.key])
 		if i == 0 {
 			ti.Focus()
@@ -81,10 +84,7 @@ func pickerFieldValues(cfg config.Config) map[string]string {
 	}
 }
 
-// pickerSubmitMsg fires when the user presses Enter on Start.
 type pickerSubmitMsg struct{ Config config.Config }
-
-// pickerQuitMsg fires when the user picks Quit (or hits Esc).
 type pickerQuitMsg struct{}
 
 func (m *pickerModel) Init() tea.Cmd { return textinput.Blink }
@@ -114,12 +114,10 @@ func (m *pickerModel) Update(msg tea.Msg) (*pickerModel, tea.Cmd) {
 			if m.onQuit() {
 				return m, func() tea.Msg { return pickerQuitMsg{} }
 			}
-			// Pressing Enter on an input advances to the next field.
 			m.advance(1)
 			return m, nil
 		}
 	}
-	// Forward to focused input (only when on an input field).
 	if m.focusIdx < len(m.inputs) {
 		var cmd tea.Cmd
 		m.inputs[m.focusIdx], cmd = m.inputs[m.focusIdx].Update(msg)
@@ -129,7 +127,7 @@ func (m *pickerModel) Update(msg tea.Msg) (*pickerModel, tea.Cmd) {
 }
 
 func (m *pickerModel) advance(delta int) {
-	total := len(m.inputs) + len(m.probeCats) + 2 // +Start, +Quit
+	total := len(m.inputs) + len(m.probeCats) + 2
 	m.focusIdx = (m.focusIdx + delta + total) % total
 	for i := range m.inputs {
 		if i == m.focusIdx {
@@ -153,8 +151,6 @@ func (m *pickerModel) onQuit() bool {
 	return m.focusIdx == len(m.inputs)+len(m.probeCats)+1
 }
 
-// build folds the input values + probe selection back into a Config.
-// Blank inputs leave the existing cfg value alone.
 func (m *pickerModel) build() config.Config {
 	c := m.cfg
 	set := func(target *string, v string) {
@@ -188,47 +184,113 @@ func (m *pickerModel) build() config.Config {
 	return c
 }
 
+// ---------------------------------------------------------------------------
+// Rendering
+
 func (m *pickerModel) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(" shipshapesec ") +
-		"   " + headerStyle.Render("configure run · tab moves · space toggles · Enter to start, Esc quits") +
-		"\n\n")
+	b.WriteString(renderTitleBar("shipshapesec", "configure the run before launching") + "\n\n")
 
+	// Text fields
 	for i, d := range pickerFieldDefs {
-		label := d.label + ":"
-		labelStyled := lipgloss.NewStyle().Width(34).Render(label)
-		input := m.inputs[i].View()
-		if i == m.focusIdx {
-			input = focusedStyle.Render(input)
-		}
-		b.WriteString(labelStyled + " " + input + "\n")
+		b.WriteString(m.renderField(i, d.label) + "\n")
 	}
 
 	b.WriteString("\n")
-	b.WriteString(headerStyle.Render("Probes:") + "\n")
+	b.WriteString(sectionLabel.Render("PROBES") + " " + subtleStyle.Render("(space toggles)") + "\n\n")
 	off := len(m.inputs)
 	for i, cat := range m.probeCats {
-		mark := "[ ]"
-		if m.probesSel[i] {
-			mark = "[x]"
-		}
-		line := "  " + mark + " " + string(cat)
-		if off+i == m.focusIdx {
-			line = focusedStyle.Render(line)
-		}
-		b.WriteString(line + "\n")
+		b.WriteString(m.renderProbeRow(off+i, i, cat) + "\n")
 	}
 
 	b.WriteString("\n")
-	startLabel := blurredStyle.Render("[ Start ]")
-	quitLabel := blurredStyle.Render("[ Quit ]")
-	if m.onStart() {
-		startLabel = focusedStyle.Render("[ Start ]")
-	}
-	if m.onQuit() {
-		quitLabel = focusedStyle.Render("[ Quit ]")
-	}
-	b.WriteString("  " + startLabel + "    " + quitLabel + "\n")
-	b.WriteString("\n" + helpStyle.Render("Defaults pre-filled from CLI flags + ~/.shipshapesec.json. Credentials are NOT persisted."))
+	b.WriteString(m.renderButtons() + "\n\n")
+
+	b.WriteString(helpStyle.Render(
+		"Defaults pre-filled from CLI flags + ~/.shipshapesec.json · " +
+			"credentials are not persisted") + "\n")
+	b.WriteString("\n" + keyHints(
+		[2]string{"tab", "move"},
+		[2]string{"space", "toggle"},
+		[2]string{"enter", "activate"},
+		[2]string{"esc", "quit"},
+	))
 	return b.String()
+}
+
+func (m *pickerModel) renderField(idx int, label string) string {
+	focused := idx == m.focusIdx
+	bar := " "
+	if focused {
+		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Render("▎")
+	}
+	labelStyled := lipgloss.NewStyle().
+		Width(34).
+		Foreground(palette.Subtext1).
+		Render(label)
+	if focused {
+		labelStyled = lipgloss.NewStyle().
+			Width(34).
+			Foreground(palette.Lavender).
+			Bold(true).
+			Render(label)
+	}
+	input := m.inputs[idx].View()
+	borderS := inputBorderStyle
+	if focused {
+		borderS = inputFocusedBorderStyle
+	}
+	return bar + " " + labelStyled + borderS.Render(input)
+}
+
+func (m *pickerModel) renderProbeRow(absIdx, _ int, cat finding.Category) string {
+	idx := absIdx - len(m.inputs)
+	focused := absIdx == m.focusIdx
+	checked := m.probesSel[idx]
+
+	box := lipgloss.NewStyle().Foreground(palette.Overlay1).Render("○")
+	if checked {
+		box = lipgloss.NewStyle().Foreground(palette.Green).Bold(true).Render("●")
+	}
+	name := lipgloss.NewStyle().Foreground(palette.Subtext1).Render(string(cat))
+	if focused {
+		name = lipgloss.NewStyle().Foreground(palette.Text).Bold(true).Render(string(cat))
+	}
+	bar := " "
+	if focused {
+		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Render("▎")
+	}
+	return bar + "   " + box + "  " + name
+}
+
+func (m *pickerModel) renderButtons() string {
+	startBg := palette.Surface1
+	startFg := palette.Subtext0
+	if m.onStart() {
+		startBg = palette.Green
+		startFg = palette.Crust
+	}
+	quitBg := palette.Surface1
+	quitFg := palette.Subtext0
+	if m.onQuit() {
+		quitBg = palette.Red
+		quitFg = palette.Crust
+	}
+	start := lipgloss.NewStyle().
+		Background(startBg).Foreground(startFg).
+		Bold(true).Padding(0, 3).
+		Render("Start")
+	quit := lipgloss.NewStyle().
+		Background(quitBg).Foreground(quitFg).
+		Bold(true).Padding(0, 3).
+		Render("Quit")
+	return "   " + start + "   " + quit
+}
+
+// renderTitleBar is shared by picker / dashboard / browser — the
+// pill-style logotype on the left with a subdued tagline on the right.
+func renderTitleBar(name, tagline string) string {
+	left := titleStyle.Render(" " + name + " ")
+	right := subtitleStyle.Render(tagline)
+	return left + "  " + right
 }

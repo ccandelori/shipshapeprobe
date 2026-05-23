@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"shipshapesec/internal/config"
 	"shipshapesec/internal/finding"
@@ -43,8 +44,6 @@ func newDashboard(cfg config.Config, doer httpclient.Doer, ps []probes.Probe) *d
 	}
 }
 
-// Bootstrap-then-fan-out messages.
-
 type bootstrapDoneMsg struct {
 	Admin auth.Session
 	Non   auth.Session
@@ -62,8 +61,6 @@ type allProbesDoneMsg struct {
 
 type tickMsg time.Time
 
-// bootstrapCmd does the shared admin + non-admin login off the tea
-// goroutine and posts a bootstrapDoneMsg when done.
 func bootstrapCmd(cfg config.Config, doer httpclient.Doer) tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.Background()
@@ -73,7 +70,6 @@ func bootstrapCmd(cfg config.Config, doer httpclient.Doer) tea.Cmd {
 	}
 }
 
-// probeRunCmd runs one probe to completion and returns a probeDoneMsg.
 func probeRunCmd(p probes.Probe, rc probes.RunContext) tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.Background()
@@ -82,8 +78,9 @@ func probeRunCmd(p probes.Probe, rc probes.RunContext) tea.Cmd {
 	}
 }
 
+// 100ms gives a smooth Braille spinner without flooding the program.
 func tickCmd() tea.Cmd {
-	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) })
+	return tea.Tick(100*time.Millisecond, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
 func (m *dashboardModel) Init() tea.Cmd {
@@ -106,7 +103,6 @@ func (m *dashboardModel) Update(msg tea.Msg) (*dashboardModel, tea.Cmd) {
 			rc.NonAdminJar = msg.Non.Jar
 			rc.NonAdminCookie = msg.Non.CookieHeader
 		}
-		// Mark every probe as running and fan out.
 		var cmds []tea.Cmd
 		for _, p := range m.probes {
 			m.state[p.Category()] = "running"
@@ -146,56 +142,109 @@ func (m *dashboardModel) allFinal() bool {
 	return true
 }
 
-var stateGlyph = map[string]string{
-	"pending": "[ ]",
-	"running": "[*]",
-	"done":    "[v]",
-	"error":   "[x]",
-	"skipped": "[-]",
+// brailleSpinner returns one frame of an 8-step Braille spinner.
+var brailleFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func (m *dashboardModel) spinner() string {
+	return brailleFrames[m.tickN%len(brailleFrames)]
 }
+
+// ---------------------------------------------------------------------------
+// Rendering
 
 func (m *dashboardModel) View() string {
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(" shipshapesec ") + "   " +
-		headerStyle.Render("running probes · q to abort") + "\n\n")
-	b.WriteString(fmt.Sprintf("Target: %s    WS: %s    Elapsed: %s\n\n",
-		m.cfg.Target, m.cfg.WS, fmtElapsed(time.Since(m.startedAt))))
+	b.WriteString(renderTitleBar("shipshapesec", "running probes against "+m.cfg.Target) + "\n\n")
+
+	b.WriteString(m.renderMeta() + "\n\n")
+	b.WriteString(sectionLabel.Render("PROBES") + "\n\n")
 	for _, p := range m.probes {
-		cat := p.Category()
-		s := m.state[cat]
-		g := stateGlyph[s]
-		count := m.count[cat]
-		countPart := ""
+		b.WriteString(m.renderProbeRow(p.Category()) + "\n")
+	}
+
+	b.WriteString("\n" + m.renderOverallProgress() + "\n\n")
+	b.WriteString(keyHints([2]string{"q", "abort"}))
+	return b.String()
+}
+
+func (m *dashboardModel) renderMeta() string {
+	return lipgloss.JoinHorizontal(lipgloss.Top,
+		chip("target", m.cfg.Target),
+		"  ",
+		chip("ws", m.cfg.WS),
+		"  ",
+		chip("elapsed", fmtElapsed(time.Since(m.startedAt))),
+	)
+}
+
+func (m *dashboardModel) renderProbeRow(cat finding.Category) string {
+	state := m.state[cat]
+	count := m.count[cat]
+
+	var glyph string
+	var name string
+	switch state {
+	case "running":
+		glyph = lipgloss.NewStyle().Foreground(palette.Lavender).Render(m.spinner())
+		name = lipgloss.NewStyle().Foreground(palette.Text).Bold(true).Render(string(cat))
+	case "done":
+		glyph = lipgloss.NewStyle().Foreground(palette.Green).Bold(true).Render("✓")
+		name = lipgloss.NewStyle().Foreground(palette.Subtext1).Render(string(cat))
+	case "error":
+		glyph = lipgloss.NewStyle().Foreground(palette.Red).Bold(true).Render("✗")
+		name = lipgloss.NewStyle().Foreground(palette.Red).Render(string(cat))
+	case "skipped":
+		glyph = lipgloss.NewStyle().Foreground(palette.Overlay1).Render("−")
+		name = lipgloss.NewStyle().Foreground(palette.Overlay1).Render(string(cat))
+	default: // pending
+		glyph = lipgloss.NewStyle().Foreground(palette.Overlay0).Render("·")
+		name = lipgloss.NewStyle().Foreground(palette.Overlay1).Render(string(cat))
+	}
+
+	tail := ""
+	switch state {
+	case "running":
+		tail = subtleStyle.Render("running…")
+	case "done", "error", "skipped":
 		if count > 0 {
 			noun := "findings"
 			if count == 1 {
 				noun = "finding"
 			}
-			countPart = fmt.Sprintf("   %d %s", count, noun)
+			tail = subtleStyle.Render(fmt.Sprintf("%d %s", count, noun))
+		} else if state == "done" {
+			tail = subtleStyle.Render("clean")
 		}
-		row := fmt.Sprintf("  %s %s%s", g, padRight(string(cat), 16), countPart)
-		switch s {
-		case "running":
-			row = focusedStyle.Render(row)
-		case "done":
-			row = successStyle.Render(row)
-		case "error":
-			row = errorStyle.Render(row)
-		}
-		b.WriteString(row + "\n")
 	}
-	b.WriteString("\n" + helpStyle.Render("Live updates · transitions to findings browser when all probes settle."))
-	return b.String()
+
+	namePad := lipgloss.NewStyle().Width(18).Render(name)
+	return "  " + glyph + "  " + namePad + tail
+}
+
+func (m *dashboardModel) renderOverallProgress() string {
+	total := len(m.probes)
+	if total == 0 {
+		return ""
+	}
+	done := 0
+	for _, p := range m.probes {
+		s := m.state[p.Category()]
+		if s == "done" || s == "error" || s == "skipped" {
+			done++
+		}
+	}
+	barWidth := 32
+	filled := barWidth * done / total
+	if filled > barWidth {
+		filled = barWidth
+	}
+	bar := lipgloss.NewStyle().Foreground(palette.Mauve).Render(strings.Repeat("█", filled)) +
+		lipgloss.NewStyle().Foreground(palette.Surface1).Render(strings.Repeat("░", barWidth-filled))
+	label := subtleStyle.Render(fmt.Sprintf("%d / %d", done, total))
+	return "  " + bar + "  " + label
 }
 
 func fmtElapsed(d time.Duration) string {
 	total := int(d.Seconds())
 	return fmt.Sprintf("%02d:%02d", total/60, total%60)
-}
-
-func padRight(s string, n int) string {
-	if len(s) >= n {
-		return s
-	}
-	return s + strings.Repeat(" ", n-len(s))
 }

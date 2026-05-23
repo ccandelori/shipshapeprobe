@@ -213,8 +213,12 @@ func (b *browserModel) current() *finding.Finding {
 
 func (b *browserModel) View() string {
 	if b.searching {
-		return titleStyle.Render(" search ") + "\n\n" + b.searchIn.View() +
-			"\n\n" + helpStyle.Render("Enter to apply · Esc to cancel")
+		return titleStyle.Render(" search ") + "\n\n" +
+			inputFocusedBorderStyle.Render(b.searchIn.View()) +
+			"\n\n" + keyHints(
+			[2]string{"enter", "apply"},
+			[2]string{"esc", "cancel"},
+		)
 	}
 
 	width, height := b.width, b.height
@@ -234,8 +238,9 @@ func (b *browserModel) View() string {
 	}
 	detailW := width - listW - 2
 
-	// 1 header line + 1 footer line + 1 flash line + margins.
-	listH := height - 4
+	// header takes 2 lines (title row + chip row) + blank; footer 1
+	// line. listH is what's left for the side-by-side boxes.
+	listH := height - 6
 	if listH < 6 {
 		listH = 6
 	}
@@ -246,35 +251,51 @@ func (b *browserModel) View() string {
 	main := lipgloss.JoinHorizontal(lipgloss.Top, list, detail)
 	footer := b.renderFooter(width)
 
-	return strings.Join([]string{header, main, footer}, "\n")
+	return strings.Join([]string{header, "", main, footer}, "\n")
 }
 
 func (b *browserModel) renderHeader(width int) string {
-	parts := []string{
-		headerStyle.Render("Findings browser"),
-		fmt.Sprintf("showing %d/%d", len(b.visible), len(b.findings)),
-		fmt.Sprintf("severity=%s", sevFilterText(b.filterSev)),
-		fmt.Sprintf("category=%s", catFilterText(b.filterCat)),
+	left := titleStyle.Render(" shipshapesec ")
+	counter := lipgloss.NewStyle().Foreground(palette.Subtext0).Render(
+		fmt.Sprintf("%d / %d findings", len(b.visible), len(b.findings)))
+	row1 := left + "  " + counter
+
+	chips := []string{
+		chip("severity", sevFilterText(b.filterSev)),
+		chip("category", catFilterText(b.filterCat)),
 	}
 	if b.query != "" {
-		parts = append(parts, fmt.Sprintf("q=%q", b.query))
+		chips = append(chips, chip("query", b.query))
 	}
-	line := strings.Join(parts, "   ")
-	return lipgloss.NewStyle().Width(width).Render(line)
+	row2 := strings.Join(chips, " ")
+	_ = width
+	return row1 + "\n" + row2
 }
 
 func (b *browserModel) renderFooter(width int) string {
-	help := "[jk] nav  [s] sev  [c] cat  [/] search  [y] copy curl  [o] open  [r] rerun probe  [R] rerun-all  [b] back  [q] quit"
-	footer := helpStyle.Render(help)
+	help := keyHints(
+		[2]string{"jk", "nav"},
+		[2]string{"s", "sev"},
+		[2]string{"c", "cat"},
+		[2]string{"/", "search"},
+		[2]string{"y", "copy curl"},
+		[2]string{"o", "open"},
+		[2]string{"r", "rerun probe"},
+		[2]string{"R", "rerun-all"},
+		[2]string{"b", "back"},
+		[2]string{"q", "quit"},
+	)
 	if b.flashMsg != "" {
 		flash := lipgloss.NewStyle().
-			Background(lipgloss.Color("#5F87FF")).
-			Foreground(lipgloss.Color("#FFFFFF")).
+			Background(palette.Mauve).
+			Foreground(palette.Crust).
+			Bold(true).
 			Padding(0, 1).
 			Render(b.flashMsg)
-		return lipgloss.JoinHorizontal(lipgloss.Left, flash, "  ", footer)
+		return lipgloss.JoinHorizontal(lipgloss.Left, flash, "  ", help)
 	}
-	return lipgloss.NewStyle().Width(width).Render(footer)
+	_ = width
+	return help
 }
 
 func (b *browserModel) renderList(listW, listH int) string {
@@ -303,42 +324,47 @@ func (b *browserModel) renderList(listW, listH int) string {
 	for i := startIdx; i < endIdx; i++ {
 		lines = append(lines, renderListRow(b.visible[i], innerW, i == b.cursor))
 	}
-	// Pad to fill the box.
 	for len(lines) < innerH {
 		lines = append(lines, strings.Repeat(" ", innerW))
 	}
-	return borderStyle.Width(listW).Height(listH).Render(strings.Join(lines, "\n"))
+	box := focusedBorderStyle
+	return box.Width(listW).Height(listH).Render(strings.Join(lines, "\n"))
 }
 
+// renderListRow lays out one row as:
+//   [▌] [ SEV ] title…padded                   (selected — left bar + bg)
+//    ·  [ SEV ] title                           (unselected — severity badge + dim title)
+//
+// The badge is a fixed-width pill so titles always line up vertically.
 func renderListRow(f *finding.Finding, width int, selected bool) string {
-	sevLabel := strings.ToUpper(string(f.Severity))
-	prefix := "[" + sevLabel + "] "
+	badge := severityBadge(f.Severity)
+	const badgeVisible = 10 // " CRITICAL " — pill outer width
 	title := f.Title
 	if title == "" {
 		title = "(untitled)"
 	}
-	avail := width - len(prefix) - 1
+	// Reserve: 2 for bar + space, badge width, 1 space, then title.
+	avail := width - 2 - badgeVisible - 1
 	if avail < 4 {
 		avail = 4
 	}
 	if len(title) > avail {
 		title = title[:avail-1] + "…"
 	}
-	content := " " + prefix + title
-	if len(content) < width {
-		content += strings.Repeat(" ", width-len(content))
-	}
+
+	var bar, body string
 	if selected {
-		return lipgloss.NewStyle().
-			Background(lipgloss.Color("#5F87FF")).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Bold(true).
-			Render(content)
+		bar = selectionBarStyle.Render("▌ ")
+		titlePadded := title + strings.Repeat(" ", avail-len(title))
+		// The badge keeps its own bg; the body gets the selection bg.
+		body = badge + selectionStyle.Render(" "+titlePadded)
+	} else {
+		bar = "  "
+		titlePadded := title + strings.Repeat(" ", avail-len(title))
+		titleStyled := subtleStyle.Render(titlePadded)
+		body = badge + " " + titleStyled
 	}
-	if st, ok := severityStyle[f.Severity]; ok {
-		return st.Render(content)
-	}
-	return content
+	return bar + body
 }
 
 func (b *browserModel) renderDetail(detailW, listH int) string {
@@ -371,29 +397,55 @@ func (b *browserModel) renderDetail(detailW, listH int) string {
 // detailText renders a finding into a multi-line block. Width drives
 // lipgloss soft-wrap; long lines (descriptions, recommendations, the
 // dumped evidence map) get wrapped to fit inside the box.
+//
+// Layout:
+//   <bold title>
+//
+//   [badge]  category  ·  endpoint
+//
+//   DESCRIPTION         (mauve, bold)
+//     <wrapped text>
+//
+//   REPRODUCTION
+//     1. step
+//     2. step
+//
+//   EVIDENCE
+//     <dump>
+//
+//   RECOMMENDATION
+//     <wrapped text>
 func detailText(f *finding.Finding, width int) string {
-	wrap := lipgloss.NewStyle().Width(width)
+	wrap := lipgloss.NewStyle().Width(width).Foreground(palette.Text)
+	wrapDim := lipgloss.NewStyle().Width(width).Foreground(palette.Subtext1)
+
 	var sb strings.Builder
-	sb.WriteString(lipgloss.NewStyle().Bold(true).Render(f.Title) + "\n")
-	fmt.Fprintf(&sb, "Severity: %s    Category: %s\n",
-		strings.ToUpper(string(f.Severity)), string(f.Category))
+	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(palette.Text).
+		Width(width).Render(f.Title))
+	sb.WriteString("\n\n")
+
+	meta := severityBadge(f.Severity) + "  " +
+		subtleStyle.Render(string(f.Category))
 	if f.Endpoint != "" {
-		fmt.Fprintf(&sb, "Endpoint: %s\n", f.Endpoint)
+		meta += subtleStyle.Render("  ·  ") +
+			lipgloss.NewStyle().Foreground(palette.Sky).Render(f.Endpoint)
 	}
+	sb.WriteString(meta + "\n")
+
 	if f.Description != "" {
-		sb.WriteString("\nDescription:\n")
-		sb.WriteString(wrap.Render("  " + f.Description))
-		sb.WriteString("\n")
+		sb.WriteString("\n" + headerLabelStyle.Render("DESCRIPTION") + "\n")
+		sb.WriteString(wrapDim.Render(f.Description) + "\n")
 	}
 	if len(f.Repro) > 0 {
-		sb.WriteString("\nReproduction:\n")
+		sb.WriteString("\n" + headerLabelStyle.Render("REPRODUCTION") + "\n")
 		for i, step := range f.Repro {
-			line := fmt.Sprintf("  %d. %s", i+1, step)
-			sb.WriteString(wrap.Render(line) + "\n")
+			line := lipgloss.NewStyle().Foreground(palette.Mauve).Render(fmt.Sprintf("%d. ", i+1)) +
+				step
+			sb.WriteString(wrapDim.Render(line) + "\n")
 		}
 	}
 	if f.Evidence != nil {
-		sb.WriteString("\nEvidence:\n")
+		sb.WriteString("\n" + headerLabelStyle.Render("EVIDENCE") + "\n")
 		var ev string
 		switch v := f.Evidence.(type) {
 		case string:
@@ -401,11 +453,11 @@ func detailText(f *finding.Finding, width int) string {
 		default:
 			ev = fmt.Sprintf("%v", v)
 		}
-		sb.WriteString(wrap.Render("  " + ev) + "\n")
+		sb.WriteString(wrap.Render(ev) + "\n")
 	}
 	if f.Recommendation != "" {
-		sb.WriteString("\nRecommendation:\n")
-		sb.WriteString(wrap.Render("  " + f.Recommendation) + "\n")
+		sb.WriteString("\n" + headerLabelStyle.Render("RECOMMENDATION") + "\n")
+		sb.WriteString(wrapDim.Render(f.Recommendation) + "\n")
 	}
 	return sb.String()
 }
