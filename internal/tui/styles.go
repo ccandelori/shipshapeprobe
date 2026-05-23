@@ -40,14 +40,3 @@ var (
 	errorStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F5F"))
 )
 
-func sevText(l severity.Level) string {
-	label := "?"
-	if l != severity.None {
-		label = string(l)
-	}
-	st, ok := severityStyle[l]
-	if !ok {
-		return "[" + label + "]"
-	}
-	return st.Render("[" + label + "]")
-}
