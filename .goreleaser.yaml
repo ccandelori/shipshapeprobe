@@ -1,0 +1,68 @@
+# goreleaser config for shipshapesec.
+#
+#   make release-snapshot    local cross-build for darwin/linux/windows × amd64/arm64
+#   goreleaser release       full release (requires a git tag + GITHUB_TOKEN)
+#
+# Output lands in ./dist/ for snapshot builds; full releases additionally
+# push tag artifacts. Skip the changelog filter rules for now — adjust
+# once we have a sensible commit message convention.
+version: 2
+
+project_name: shipshapesec
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: shipshapesec
+    main: ./cmd/shipshapesec
+    binary: shipshapesec
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+
+archives:
+  - id: default
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_
+      {{- if eq .Os "darwin" }}macos{{ else }}{{ .Os }}{{ end }}_
+      {{- if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
+    format_overrides:
+      - goos: windows
+        formats: ["zip"]
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: git
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^test:"
+      - "Merge pull request"
+
+# Releases are disabled until shipshapesec has its own GitHub remote.
+# `goreleaser release --snapshot --clean` still produces dist/ archives
+# for local distribution. When a remote is wired up, set disable: false
+# and the release flow uploads tag artifacts.
+release:
+  disable: true
