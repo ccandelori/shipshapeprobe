@@ -19,6 +19,7 @@ import (
 	"shipshapesec/internal/httpclient"
 	"shipshapesec/internal/probes"
 	"shipshapesec/internal/runner"
+	"shipshapesec/internal/tui"
 
 	// Each probe registers itself in its init() block; the blank
 	// imports below are what makes them discoverable to the runner.
@@ -89,9 +90,16 @@ func main() {
 		dispatchHeadless(ctx, cfg)
 		return
 	}
-	// TUI path will land in a later commit. For now, fall through to
-	// headless so the binary is usable end-to-end.
-	dispatchHeadless(ctx, cfg)
+	dispatchTUI(ctx, cfg)
+}
+
+func dispatchTUI(ctx context.Context, cfg config.Config) {
+	result, err := tui.Run(ctx, cfg, httpclient.New())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "shipshapesec: tui failed:", err)
+		os.Exit(1)
+	}
+	os.Exit(result.ExitCode)
 }
 
 func dispatchHeadless(ctx context.Context, cfg config.Config) {
