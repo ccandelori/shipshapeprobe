@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"shipshapesec/internal/httpclient"
 	"shipshapesec/internal/logging"
 	"shipshapesec/internal/probes"
+	"shipshapesec/internal/report"
 	"shipshapesec/internal/runner"
 	"shipshapesec/internal/suppress"
 	"shipshapesec/internal/tui"
@@ -151,6 +153,13 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 	startedAt := time.Now()
 
+	// When --format is set, the formatted output owns stdout. Silence
+	// the runner's streaming lines so the output is parse-clean.
+	runnerStdout := io.Writer(os.Stdout)
+	if flagFormat != "" {
+		runnerStdout = io.Discard
+	}
+
 	var findings []*finding.Finding
 	if tuiMode {
 		res, err := tui.Run(ctx, cfg, doer)
@@ -159,13 +168,17 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 		findings = res.Findings
 	} else {
+		// SkipReports: scan writes findings.{json,md} after
+		// suppression has been applied, so the on-disk reports
+		// reflect the suppressed state.
 		res, err := runner.RunHeadless(ctx, runner.HeadlessOptions{
-			Cfg:    cfg,
-			Probes: probes.Select(cfg),
-			HTTP:   doer,
-			Stdout: os.Stdout,
-			Stderr: os.Stderr,
-			Logger: logger,
+			Cfg:         cfg,
+			Probes:      probes.Select(cfg),
+			HTTP:        doer,
+			Stdout:      runnerStdout,
+			Stderr:      os.Stderr,
+			Logger:      logger,
+			SkipReports: true,
 		})
 		if err != nil {
 			return fmt.Errorf("probe run failed: %w", err)
@@ -183,6 +196,18 @@ func runScan(cmd *cobra.Command, args []string) error {
 			if n > 0 {
 				logger.Info("baseline.applied", "suppressed", n)
 			}
+		}
+	}
+
+	// Write findings.{json,md} now that suppression has been applied.
+	// TUI mode wrote its own reports (no suppression there yet);
+	// headless mode skipped them in the runner above.
+	if !tuiMode {
+		if _, err := report.WriteJSON(cfg.Out, findings); err != nil {
+			return fmt.Errorf("write json report: %w", err)
+		}
+		if _, err := report.WriteMarkdown(cfg.Out, findings); err != nil {
+			return fmt.Errorf("write markdown report: %w", err)
 		}
 	}
 
