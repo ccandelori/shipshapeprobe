@@ -205,9 +205,14 @@ func postTestHealth(ctx context.Context, rc probes.RunContext, baseline HealthRe
 	if hc.OK {
 		return hc, false
 	}
-	// Confirm: a single transient non-2xx is not a crash.
+	// Confirm: a single transient non-2xx is not a crash. The wait is
+	// ctx-aware so an aborted/timed-out scan doesn't stall here.
 	for i := 0; i < healthConfirmPolls; i++ {
-		time.Sleep(time.Duration(healthConfirmDelayMs) * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return hc, false
+		case <-time.After(time.Duration(healthConfirmDelayMs) * time.Millisecond):
+		}
 		retry := healthcheck(ctx, rc)
 		if retry.OK {
 			return retry, false
@@ -533,6 +538,9 @@ func testConnectionBurst(ctx context.Context, rc probes.RunContext) *finding.Fin
 		if c.Opened && !c.Closed {
 			stillOpen++
 		}
+		if c.Closed && c.CloseCode != 0 {
+			codes[c.CloseCode]++
+		}
 		if c.HTTPStatus != 0 {
 			statuses[c.HTTPStatus]++
 		}
@@ -756,7 +764,10 @@ func sendAndWatch(ctx context.Context, rc probes.RunContext, url string, payload
 
 	res := sendWatchResult{Opened: true}
 	for _, p := range payloads {
-		writeCtx, wc := context.WithTimeout(ctx, time.Duration(settleMs)*time.Millisecond*2)
+		// Oversized payloads (up to 10MB) need more than the settle
+		// window to flush, or the write times out and the frame is
+		// silently recorded as not-sent — a false negative.
+		writeCtx, wc := context.WithTimeout(ctx, time.Duration(connectTimeoutMs)*time.Millisecond)
 		err := conn.Write(writeCtx, p.typ, p.data)
 		wc()
 		if err == nil {
