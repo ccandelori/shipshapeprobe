@@ -318,7 +318,7 @@ func (b *browserModel) renderHeader(width int) string {
 	// The logotype bar takes on the worst severity currently in view, so
 	// landing on the results screen reads its temperature instantly.
 	worst := severity.Max(severityLevels(b.visible))
-	titleBg := palette.Lavender
+	titleBg := accent
 	switch worst {
 	case severity.Critical:
 		titleBg = palette.Red
@@ -362,7 +362,7 @@ func (b *browserModel) renderFooter(width int) string {
 	)
 	if b.flashMsg != "" {
 		flash := lipgloss.NewStyle().
-			Background(palette.Mauve).
+			Background(accent).
 			Foreground(palette.Crust).
 			Bold(true).
 			Padding(0, 1).
@@ -375,7 +375,7 @@ func (b *browserModel) renderFooter(width int) string {
 
 // helpRow renders a left-aligned key column followed by its description.
 func helpRow(key, desc string) string {
-	k := lipgloss.NewStyle().Foreground(palette.Mauve).Bold(true).Render(padToRunes(key, 16))
+	k := lipgloss.NewStyle().Foreground(accent).Bold(true).Render(padToRunes(key, 16))
 	d := lipgloss.NewStyle().Foreground(palette.Subtext1).Render(desc)
 	return "  " + k + d
 }
@@ -468,7 +468,7 @@ func (b *browserModel) renderList(listW, listH int) string {
 // blow up the pad arithmetic.
 func renderListRow(f *finding.Finding, width int, selected bool) string {
 	badge := severityBadge(f.Severity)
-	const badgeVisible = 10 // " CRITICAL " — pill outer width
+	badgeVisible := severityBadgeWidth() // " ▇ CRIT " — pill outer width
 	title := f.Title
 	if title == "" {
 		title = "(untitled)"
@@ -488,7 +488,7 @@ func renderListRow(f *finding.Finding, width int, selected bool) string {
 	bar := "  "
 	switch {
 	case selected && crit:
-		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Background(critRowBg).Render("▌ ")
+		bar = lipgloss.NewStyle().Foreground(accent).Background(critRowBg).Render("▌ ")
 	case selected:
 		bar = selectionBarStyle.Render("▌ ")
 	case crit:
@@ -657,7 +657,7 @@ func detailText(f *finding.Finding, width int) string {
 	if len(f.Repro) > 0 {
 		sb.WriteString("\n" + headerLabelStyle.Render("REPRODUCTION") + "\n")
 		for i, step := range f.Repro {
-			line := lipgloss.NewStyle().Foreground(palette.Mauve).Render(fmt.Sprintf("%d. ", i+1)) +
+			line := lipgloss.NewStyle().Foreground(accent).Render(fmt.Sprintf("%d. ", i+1)) +
 				step
 			sb.WriteString(wrapDim.Render(line) + "\n")
 		}

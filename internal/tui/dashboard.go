@@ -185,7 +185,7 @@ func (m *dashboardModel) renderProbeRow(cat finding.Category) string {
 	var name string
 	switch state {
 	case "running":
-		glyph = lipgloss.NewStyle().Foreground(palette.Lavender).Render(m.spinner())
+		glyph = lipgloss.NewStyle().Foreground(accent).Render(m.spinner())
 		name = lipgloss.NewStyle().Foreground(palette.Text).Bold(true).Render(string(cat))
 	case "done":
 		glyph = lipgloss.NewStyle().Foreground(palette.Green).Bold(true).Render("✓")
@@ -238,7 +238,7 @@ func (m *dashboardModel) renderOverallProgress() string {
 	if filled > barWidth {
 		filled = barWidth
 	}
-	bar := lipgloss.NewStyle().Foreground(palette.Mauve).Render(strings.Repeat("█", filled)) +
+	bar := lipgloss.NewStyle().Foreground(accent).Render(strings.Repeat("█", filled)) +
 		lipgloss.NewStyle().Foreground(palette.Surface1).Render(strings.Repeat("░", barWidth-filled))
 	label := subtleStyle.Render(fmt.Sprintf("%d / %d", done, total))
 	return "  " + bar + "  " + label

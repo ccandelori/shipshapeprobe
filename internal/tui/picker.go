@@ -58,7 +58,7 @@ func newPicker(cfg config.Config) *pickerModel {
 		ti.PromptStyle = focusedStyle
 		ti.TextStyle = textStyle
 		ti.PlaceholderStyle = subtleStyle
-		ti.Cursor.Style = lipgloss.NewStyle().Foreground(palette.Mauve)
+		ti.Cursor.Style = lipgloss.NewStyle().Foreground(accent)
 		ti.SetValue(values[d.key])
 		if i == 0 {
 			ti.Focus()
@@ -223,12 +223,12 @@ func (m *pickerModel) renderField(idx int, label string) string {
 	focused := idx == m.focusIdx
 	bar := " "
 	if focused {
-		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Render("▎")
+		bar = lipgloss.NewStyle().Foreground(accent).Render("▎")
 	}
 	labelText := padToRunes(label, 34)
 	if focused {
 		labelText = lipgloss.NewStyle().
-			Foreground(palette.Lavender).
+			Foreground(accent).
 			Bold(true).
 			Render(labelText)
 	} else {
@@ -271,7 +271,7 @@ func (m *pickerModel) renderProbeRow(absIdx, _ int, cat finding.Category) string
 	}
 	bar := " "
 	if focused {
-		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Render("▎")
+		bar = lipgloss.NewStyle().Foreground(accent).Render("▎")
 	}
 	return bar + "   " + box + "  " + name
 }

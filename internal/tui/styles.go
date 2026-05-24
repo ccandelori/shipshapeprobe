@@ -61,38 +61,47 @@ var palette = struct {
 	Pink:     lipgloss.Color("#f5c2e7"),
 }
 
+// Instrument register: the screen reads like a precision instrument.
+// Severity is the only saturated colour on screen; all chrome (focus,
+// rules, logotype, progress, key hints) is a single cool phosphor accent
+// over the terminal's dark field, with a dim variant for inactive edges.
+var (
+	accent    = palette.Teal               // active / focused chrome
+	accentDim = lipgloss.Color("#3d5a57") // hairline rules, inactive edges
+)
+
 // Reusable styles. Naming convention: each style describes its role,
 // not its colour, so we can re-skin without touching consumers.
 var (
 	titleStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(palette.Crust).
-			Background(palette.Lavender).
+			Background(accent).
 			Padding(0, 1)
 
 	subtitleStyle = lipgloss.NewStyle().Foreground(palette.Subtext0).Italic(true)
 
-	headerLabelStyle = lipgloss.NewStyle().Bold(true).Foreground(palette.Mauve)
-	sectionLabel     = lipgloss.NewStyle().Bold(true).Foreground(palette.Lavender)
+	headerLabelStyle = lipgloss.NewStyle().Bold(true).Foreground(accent)
+	sectionLabel     = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	helpStyle        = lipgloss.NewStyle().Foreground(palette.Overlay1)
 	subtleStyle      = lipgloss.NewStyle().Foreground(palette.Subtext0)
 	textStyle        = lipgloss.NewStyle().Foreground(palette.Text)
 
-	focusedStyle = lipgloss.NewStyle().Foreground(palette.Lavender).Bold(true)
+	focusedStyle = lipgloss.NewStyle().Foreground(accent).Bold(true)
 
 	borderStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(palette.Surface1).
+			Border(lipgloss.NormalBorder()).
+			BorderForeground(accentDim).
 			Padding(0, 1)
 
 	focusedBorderStyle = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(palette.Mauve).
+				Border(lipgloss.NormalBorder()).
+				BorderForeground(accent).
 				Padding(0, 1)
 
 	inputFocusedBorderStyle = lipgloss.NewStyle().
 				Border(lipgloss.NormalBorder()).
-				BorderForeground(palette.Lavender).
+				BorderForeground(accent).
 				Padding(0, 1)
 )
 
@@ -110,22 +119,49 @@ func pillStyle(bg, fg lipgloss.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Background(bg).Foreground(fg).Padding(0, 1)
 }
 
-// severityBadge renders ` CRITICAL ` / ` HIGH `… padded to a consistent
-// 8-char interior so the title column lines up across rows.
+// severityMeter is a signal-level glyph per severity: the taller the
+// block, the worse the finding. Reads like an instrument's level meter.
+var severityMeter = map[severity.Level]string{
+	severity.Critical: "▇",
+	severity.High:     "▆",
+	severity.Medium:   "▅",
+	severity.Low:      "▃",
+	severity.Info:     "▁",
+}
+
+// severityShort is the abbreviated label inside the badge (padded to 4).
+var severityShort = map[severity.Level]string{
+	severity.Critical: "CRIT",
+	severity.High:     "HIGH",
+	severity.Medium:   "MED",
+	severity.Low:      "LOW",
+	severity.Info:     "INFO",
+}
+
+// badgeInner is the badge's interior width: meter(1) + space(1) + 4-char
+// label. severityBadgeWidth exposes the rendered width so list rows can
+// reserve the right number of columns.
+const badgeInner = 6
+
+func severityBadgeWidth() int { return badgeInner + 2 } // + pill padding
+
+// severityBadge renders a level meter + short label as a filled pill,
+// e.g. ` ▇ CRIT `. Fixed interior width keeps the title column aligned.
 func severityBadge(l severity.Level) string {
-	label := strings.ToUpper(string(l))
-	if label == "" {
+	meter, ok := severityMeter[l]
+	if !ok {
+		meter = "·"
+	}
+	label, ok := severityShort[l]
+	if !ok {
 		label = "—"
 	}
-	const inner = 8 // "CRITICAL"
-	if len(label) < inner {
-		label = strings.Repeat(" ", inner-len(label)) + label
-	}
+	inner := meter + " " + padToRunes(label, 4)
 	st, ok := severityBadgeStyle[l]
 	if !ok {
 		st = pillStyle(palette.Overlay0, palette.Text)
 	}
-	return st.Render(label)
+	return st.Render(inner)
 }
 
 // chip renders a small dim badge with a label/value pair, e.g.
@@ -141,7 +177,7 @@ func chip(label, value string) string {
 // keyHint renders `[k] action` — bright key + dim action label. Used
 // to assemble the footer help line.
 func keyHint(key, action string) string {
-	k := lipgloss.NewStyle().Foreground(palette.Mauve).Bold(true).Render("[" + key + "]")
+	k := lipgloss.NewStyle().Foreground(accent).Bold(true).Render("[" + key + "]")
 	a := lipgloss.NewStyle().Foreground(palette.Subtext0).Render(action)
 	return k + " " + a
 }
@@ -164,7 +200,7 @@ var selectionStyle = lipgloss.NewStyle().
 	Bold(true)
 
 var selectionBarStyle = lipgloss.NewStyle().
-	Foreground(palette.Mauve).
+	Foreground(accent).
 	Background(palette.Surface1)
 
 // critRowBg is a dark red-plum surface used to wash an entire critical
