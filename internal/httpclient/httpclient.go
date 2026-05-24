@@ -72,6 +72,7 @@ type Doer interface {
 // Client is the production Doer. Use New to construct.
 type Client struct {
 	transport http.RoundTripper
+	sem       chan struct{} // optional concurrency limiter; nil = unlimited
 }
 
 // New returns a Client backed by http.DefaultTransport. SetTransport
@@ -79,6 +80,18 @@ type Client struct {
 // to intercept at the http layer instead of the Doer layer.
 func New() *Client {
 	return &Client{transport: http.DefaultTransport}
+}
+
+// SetMaxConcurrent installs a semaphore that caps concurrent Do calls
+// to at most n. Useful when probing small targets where the natural
+// probe parallelism would otherwise look like a DoS. Passing 0 or a
+// negative value disables the limiter (default).
+func (c *Client) SetMaxConcurrent(n int) {
+	if n <= 0 {
+		c.sem = nil
+		return
+	}
+	c.sem = make(chan struct{}, n)
 }
 
 // SetTransport replaces the underlying RoundTripper. Returns the
@@ -100,7 +113,23 @@ func NewJar() http.CookieJar {
 // surface as Response{Err: ...}; the function never returns an error
 // via Go's err return. ctx is used to propagate cancellation from
 // callers (e.g., the runner stopping all in-flight probes).
+//
+// When SetMaxConcurrent has installed a semaphore, Do blocks until a
+// slot is free (or ctx is cancelled, in which case it returns a
+// timeout-shaped Response immediately).
 func (c *Client) Do(ctx context.Context, r Request) Response {
+	if c.sem != nil {
+		select {
+		case c.sem <- struct{}{}:
+			defer func() { <-c.sem }()
+		case <-ctx.Done():
+			return Response{
+				Headers: map[string]string{},
+				Err:     ctx.Err(),
+			}
+		}
+	}
+
 	start := time.Now()
 	out := Response{Headers: map[string]string{}}
 	durationMs := func() int64 { return time.Since(start).Milliseconds() }

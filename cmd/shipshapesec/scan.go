@@ -37,6 +37,8 @@ var (
 	scanFlagHeadless      bool
 	scanFlagTUI           bool // forced from the `tui` subcommand
 	scanFlagNoSuppress    bool
+	scanFlagTimeout       time.Duration
+	scanFlagMaxConcurrent int
 )
 
 var scanCmd = &cobra.Command{
@@ -83,6 +85,10 @@ func addScanFlags(cmd *cobra.Command) {
 		"skip the TUI; stream findings to stdout (auto-on when stdout is not a TTY)")
 	p.BoolVar(&scanFlagNoSuppress, "no-suppress", false,
 		"ignore the suppression baseline for this run")
+	p.DurationVar(&scanFlagTimeout, "timeout", 10*time.Minute,
+		"global timeout for the whole scan (0 disables)")
+	p.IntVar(&scanFlagMaxConcurrent, "max-concurrent", 8,
+		"max parallel HTTP calls across all probes (0 disables the cap)")
 }
 
 func runScan(cmd *cobra.Command, args []string) error {
@@ -101,6 +107,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(),
 		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if scanFlagTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, scanFlagTimeout)
+		defer cancel()
+	}
 
 	// Choose TUI vs headless. --headless overrides; explicit `tui`
 	// subcommand also overrides. Otherwise: TTY → TUI.
@@ -135,6 +146,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 	}
 
 	doer := httpclient.New()
+	if scanFlagMaxConcurrent > 0 {
+		doer.SetMaxConcurrent(scanFlagMaxConcurrent)
+	}
 	startedAt := time.Now()
 
 	var findings []*finding.Finding
