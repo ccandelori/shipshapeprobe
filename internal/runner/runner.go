@@ -11,12 +11,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 
 	"shipshapesec/internal/config"
 	"shipshapesec/internal/finding"
 	"shipshapesec/internal/httpclient"
+	"shipshapesec/internal/logging"
 	"shipshapesec/internal/probes"
 	"shipshapesec/internal/probes/auth"
 	"shipshapesec/internal/report"
@@ -42,6 +44,11 @@ type HeadlessOptions struct {
 	Stdout io.Writer
 	Stderr io.Writer
 
+	// Logger is the structured logger used for bootstrap chatter,
+	// probe-error notifications, and progress events. Nil = discard
+	// (useful for tests that don't want log noise on stderr).
+	Logger *slog.Logger
+
 	// SkipReports disables writing findings.{json,md}. Tests use this
 	// to avoid scattering temp files when they only care about the
 	// Result envelope.
@@ -62,6 +69,10 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 	if stderr == nil {
 		stderr = &nullWriter{}
 	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = logging.Discard()
+	}
 	httpDoer := opts.HTTP
 	if httpDoer == nil {
 		httpDoer = httpclient.New()
@@ -72,20 +83,27 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 		HTTP: httpDoer,
 	}
 	if opts.Cfg.Target != "" {
+		logger.Debug("bootstrap.admin.start", "target", opts.Cfg.Target)
 		admin := auth.BootstrapAdmin(ctx, httpDoer, opts.Cfg)
 		if admin.Err != nil {
-			_, _ = fmt.Fprintln(stderr, "shared-session bootstrap failed; probes will run unauthenticated.", admin.Err)
+			logger.Warn("bootstrap.admin.failed",
+				"reason", admin.Err.Error(),
+				"target", opts.Cfg.Target)
 		} else {
 			rc.SessionJar = admin.Jar
 			rc.SessionCookie = admin.CookieHeader
 			rc.CSRFToken = admin.CSRFToken
+			logger.Debug("bootstrap.admin.ok")
 		}
+		logger.Debug("bootstrap.non_admin.start")
 		non := auth.BootstrapNonAdmin(ctx, httpDoer, opts.Cfg)
 		if non.Err != nil {
-			_, _ = fmt.Fprintln(stderr, "non-admin-session bootstrap failed; privilege-escalation probe will skip.", non.Err)
+			logger.Warn("bootstrap.non_admin.failed",
+				"reason", non.Err.Error())
 		} else {
 			rc.NonAdminJar = non.Jar
 			rc.NonAdminCookie = non.CookieHeader
+			logger.Debug("bootstrap.non_admin.ok")
 		}
 	}
 
@@ -109,8 +127,13 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 	aggregate := make([]*finding.Finding, 0, 64)
 	for b := range results {
 		if b.err != nil {
-			_, _ = fmt.Fprintf(stderr, "probe %s errored: %v\n", b.category, b.err)
+			logger.Warn("probe.errored",
+				"probe", string(b.category),
+				"err", b.err.Error())
 		}
+		logger.Debug("probe.done",
+			"probe", string(b.category),
+			"findings", len(b.findings))
 		for _, f := range b.findings {
 			_, _ = fmt.Fprintln(stdout, formatStreamLine(b.category, f))
 			aggregate = append(aggregate, f)

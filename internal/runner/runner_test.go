@@ -8,6 +8,7 @@ import (
 
 	"shipshapesec/internal/config"
 	"shipshapesec/internal/finding"
+	"shipshapesec/internal/logging"
 	"shipshapesec/internal/probes"
 	"shipshapesec/internal/severity"
 )
@@ -101,7 +102,8 @@ func TestRunHeadlessSurvivesProbeError(t *testing.T) {
 	good := mkFinding(t, finding.Finding{
 		Category: finding.CategoryAuth, Title: "x", Severity: severity.Medium, Description: "d",
 	})
-	stderr := &bytes.Buffer{}
+	logBuf := &bytes.Buffer{}
+	logger := logging.New(logging.Options{Format: logging.FormatText, Writer: logBuf})
 	res, err := RunHeadless(context.Background(), HeadlessOptions{
 		Cfg: config.Config{Out: dir},
 		Probes: []probes.Probe{
@@ -109,7 +111,7 @@ func TestRunHeadlessSurvivesProbeError(t *testing.T) {
 			fakeProbe{cat: finding.CategoryDeps, err: testErr("boom")},
 		},
 		Stdout: &bytes.Buffer{},
-		Stderr: stderr,
+		Logger: logger,
 	})
 	if err != nil {
 		t.Fatalf("RunHeadless: %v", err)
@@ -117,8 +119,11 @@ func TestRunHeadlessSurvivesProbeError(t *testing.T) {
 	if len(res.Findings) != 1 {
 		t.Errorf("expected 1 finding from surviving probe; got %d", len(res.Findings))
 	}
-	if !strings.Contains(stderr.String(), "boom") {
-		t.Errorf("stderr should mention probe error; got: %q", stderr.String())
+	if !strings.Contains(logBuf.String(), "boom") {
+		t.Errorf("log should mention probe error; got: %q", logBuf.String())
+	}
+	if !strings.Contains(logBuf.String(), "probe.errored") {
+		t.Errorf("log should use structured event name; got: %q", logBuf.String())
 	}
 }
 

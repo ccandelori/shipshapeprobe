@@ -15,6 +15,8 @@ var (
 	flagHistoryDir string
 	flagBaseline   string
 	flagVerbose    bool
+	flagLogFormat  string
+	flagLogLevel   string
 )
 
 const (
@@ -53,7 +55,11 @@ func init() {
 	p.StringVar(&flagBaseline, "baseline", defaultBaseline,
 		"path to the suppression baseline file")
 	p.BoolVar(&flagVerbose, "verbose", false,
-		"verbose diagnostic logging to stderr")
+		"verbose diagnostic logging to stderr (shorthand for --log-level debug)")
+	p.StringVar(&flagLogFormat, "log-format", "text",
+		"log line format: text or json")
+	p.StringVar(&flagLogLevel, "log-level", "info",
+		"log level: debug, info, warn, error")
 }
 
 // colorEnabled reports whether terminal styling should be on.

@@ -1,0 +1,1784 @@
+[
+  {
+    "id": "F-mpiutl4h-2",
+    "fingerprint": "000044d8b4e1",
+    "category": "websocket",
+    "title": "Skipped test-suite (no session cookie)",
+    "severity": "info",
+    "description": "Cannot run test-suite — no shared session cookie. Without an authenticated session and a real wiki room every frame test would hit a 403/non-existent surface, which masks the real validation behavior.",
+    "timestamp": "2026-05-23T21:22:08.561Z",
+    "endpoint": "ws://143.198.163.184/collaboration/wiki:",
+    "recommendation": "Bootstrap a session and seed a wiki doc so the WS frame-validation tests have a real target."
+  },
+  {
+    "id": "F-mpiutlcj-9",
+    "fingerprint": "cebf823a41d7",
+    "category": "auth",
+    "title": "auth probe could not bootstrap a session",
+    "severity": "info",
+    "description": "Auth probe failed to log in against http://143.198.163.184. Provide --login email:password or seed dev@ship.local. Reason: HTTP 401",
+    "timestamp": "2026-05-23T21:22:08.851Z",
+    "endpoint": "/api/auth/login",
+    "repro": [
+      "POST http://143.198.163.184/api/auth/login",
+      "Inspect the response body for the failure reason"
+    ],
+    "recommendation": "Re-run with --login or run `pnpm db:seed` against the target."
+  },
+  {
+    "id": "F-mpiutlae-3",
+    "fingerprint": "0bad647578a9",
+    "category": "static-review",
+    "title": "CSP: Content-Security-Policy header missing",
+    "severity": "medium",
+    "description": "No Content-Security-Policy header on the document response. Without CSP, injected scripts run with no allow-list constraints.",
+    "timestamp": "2026-05-23T21:22:08.774Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect Content-Security-Policy header"
+    ],
+    "evidence": {
+      "header": null
+    },
+    "recommendation": "Serve a strict default-src 'self' policy, replace 'unsafe-inline' with nonces or hashes, drop 'unsafe-eval', and attach a report-uri or report-to endpoint so violations are observable."
+  },
+  {
+    "id": "F-mpiutlbr-4",
+    "fingerprint": "551a4b89f5d0",
+    "category": "static-review",
+    "title": "Header: X-Frame-Options missing or weak",
+    "severity": "low",
+    "description": "X-Frame-Options should be DENY or SAMEORIGIN; actual: \"\". Clickjacking via iframe embedding is otherwise unrestricted. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+    "timestamp": "2026-05-23T21:22:08.823Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect security-relevant response headers"
+    ],
+    "evidence": {
+      "x-frame-options": ""
+    },
+    "recommendation": "Set this header on every HTML response from the API and the static host."
+  },
+  {
+    "id": "F-mpiutlbr-5",
+    "fingerprint": "af79aff93573",
+    "category": "static-review",
+    "title": "Header: X-Content-Type-Options missing",
+    "severity": "low",
+    "description": "X-Content-Type-Options should be 'nosniff'; actual: \"\". Without it browsers may MIME-sniff responses into executable types. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+    "timestamp": "2026-05-23T21:22:08.823Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect security-relevant response headers"
+    ],
+    "evidence": {
+      "x-content-type-options": ""
+    },
+    "recommendation": "Set this header on every HTML response from the API and the static host."
+  },
+  {
+    "id": "F-mpiutlbr-6",
+    "fingerprint": "b466b0a8236d",
+    "category": "static-review",
+    "title": "Header: Strict-Transport-Security missing",
+    "severity": "low",
+    "description": "HSTS is not advertised; a downgrade attack can strip TLS on the next visit. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+    "timestamp": "2026-05-23T21:22:08.823Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect security-relevant response headers"
+    ],
+    "evidence": {
+      "strict-transport-security": ""
+    },
+    "recommendation": "Set this header on every HTML response from the API and the static host."
+  },
+  {
+    "id": "F-mpiutlbr-7",
+    "fingerprint": "66c6d988f426",
+    "category": "static-review",
+    "title": "Header: Referrer-Policy missing or too permissive",
+    "severity": "low",
+    "description": "Referrer-Policy should be one of {no-referrer, same-origin, strict-origin, strict-origin-when-cross-origin}; actual: \"\". Default browser policy leaks the full URL in cross-origin requests. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+    "timestamp": "2026-05-23T21:22:08.823Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect security-relevant response headers"
+    ],
+    "evidence": {
+      "referrer-policy": ""
+    },
+    "recommendation": "Set this header on every HTML response from the API and the static host."
+  },
+  {
+    "id": "F-mpiutlbr-8",
+    "fingerprint": "8734d27a2dc0",
+    "category": "static-review",
+    "title": "Header: Permissions-Policy missing",
+    "severity": "low",
+    "description": "Permissions-Policy is unset; sensitive browser APIs (camera, microphone, geolocation, etc.) are not constrained by allow-list. Findings in this family complement the CSP probe and feed the CORS/CSP audit row.",
+    "timestamp": "2026-05-23T21:22:08.823Z",
+    "endpoint": "/",
+    "repro": [
+      "curl -i http://143.198.163.184/",
+      "Inspect security-relevant response headers"
+    ],
+    "evidence": {
+      "permissions-policy": ""
+    },
+    "recommendation": "Set this header on every HTML response from the API and the static host."
+  },
+  {
+    "id": "F-mpiutlgl-10",
+    "fingerprint": "bb313d7ab1b8",
+    "category": "static-review",
+    "title": "Secret: log call references 'sessionId' at ../ship/api/src/collaboration/index.ts:484",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/collaboration/index.ts:484 interpolates a value named 'sessionId'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/collaboration/index.ts",
+    "repro": [
+      "Open ../ship/api/src/collaboration/index.ts",
+      "Jump to line 484",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.warn(`[${where}] Closing WS for sessionId=${sessionId.slice(0, 8)}… reason=${reason}`);",
+      "file": "../ship/api/src/collaboration/index.ts",
+      "line": 484,
+      "variable": "sessionId"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-11",
+    "fingerprint": "553c1e680e4f",
+    "category": "static-review",
+    "title": "Secret: log call references 'secret' at ../ship/api/src/config/ssm.ts:49",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/config/ssm.ts:49 interpolates a value named 'secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/config/ssm.ts",
+    "repro": [
+      "Open ../ship/api/src/config/ssm.ts",
+      "Jump to line 49",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('DATABASE_URL + SESSION_SECRET already set; skipping SSM secret loading');",
+      "file": "../ship/api/src/config/ssm.ts",
+      "line": 49,
+      "variable": "secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-12",
+    "fingerprint": "dfd679286d8a",
+    "category": "static-review",
+    "title": "Secret: log call references 'password' at ../ship/api/src/db/seed.ts:123",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/db/seed.ts:123 interpolates a value named 'password'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/db/seed.ts",
+    "repro": [
+      "Open ../ship/api/src/db/seed.ts",
+      "Jump to line 123",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`✅ Created ${usersCreated} users (all use password: admin123)`);",
+      "file": "../ship/api/src/db/seed.ts",
+      "line": 123,
+      "variable": "password"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-13",
+    "fingerprint": "9771d5bf4c45",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/db/seed.ts:1247",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/db/seed.ts:1247 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/db/seed.ts",
+    "repro": [
+      "Open ../ship/api/src/db/seed.ts",
+      "Jump to line 1247",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('Login credentials:');",
+      "file": "../ship/api/src/db/seed.ts",
+      "line": 1247,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-14",
+    "fingerprint": "0bb5ee74be43",
+    "category": "static-review",
+    "title": "Secret: log call references 'Password' at ../ship/api/src/db/seed.ts:1249",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/db/seed.ts:1249 interpolates a value named 'Password'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/db/seed.ts",
+    "repro": [
+      "Open ../ship/api/src/db/seed.ts",
+      "Jump to line 1249",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('  Password: admin123');",
+      "file": "../ship/api/src/db/seed.ts",
+      "line": 1249,
+      "variable": "Password"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-15",
+    "fingerprint": "317170bed61c",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/middleware/auth.ts:103",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/middleware/auth.ts:103 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/middleware/auth.ts",
+    "repro": [
+      "Open ../ship/api/src/middleware/auth.ts",
+      "Jump to line 103",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('API token auth error:', error);",
+      "file": "../ship/api/src/middleware/auth.ts",
+      "line": 103,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-16",
+    "fingerprint": "d558d49d3315",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/routes/admin-credentials.ts:502",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/routes/admin-credentials.ts:502 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/routes/admin-credentials.ts",
+    "repro": [
+      "Open ../ship/api/src/routes/admin-credentials.ts",
+      "Jump to line 502",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[AdminCredentials] Validating credentials before save...');",
+      "file": "../ship/api/src/routes/admin-credentials.ts",
+      "line": 502,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-17",
+    "fingerprint": "afc4aaf244c0",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:104",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/routes/api-tokens.ts:104 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/routes/api-tokens.ts",
+    "repro": [
+      "Open ../ship/api/src/routes/api-tokens.ts",
+      "Jump to line 104",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('Create API token error:', error);",
+      "file": "../ship/api/src/routes/api-tokens.ts",
+      "line": 104,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-18",
+    "fingerprint": "25e3ba11f811",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/routes/api-tokens.ts:195",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/routes/api-tokens.ts:195 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/routes/api-tokens.ts",
+    "repro": [
+      "Open ../ship/api/src/routes/api-tokens.ts",
+      "Jump to line 195",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('Revoke API token error:', error);",
+      "file": "../ship/api/src/routes/api-tokens.ts",
+      "line": 195,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-19",
+    "fingerprint": "bf9a9efa98dc",
+    "category": "static-review",
+    "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:131",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:131 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 131",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[CAIA] Token endpoint: ${metadata.token_endpoint}`);",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 131,
+      "variable": "Token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-20",
+    "fingerprint": "145a6b106a74",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:132",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:132 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 132",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[CAIA] Supported token auth methods: ${JSON.stringify(metadata.token_endpoint_auth_methods_supported)}`);",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 132,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-21",
+    "fingerprint": "ff1b761bc3c2",
+    "category": "static-review",
+    "title": "Secret: log call references 'authorization' at ../ship/api/src/services/caia.ts:234",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:234 interpolates a value named 'authorization'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 234",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[CAIA] Exchanging authorization code for tokens...');",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 234,
+      "variable": "authorization"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-22",
+    "fingerprint": "1eaefe5d0d3b",
+    "category": "static-review",
+    "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:236",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:236 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 236",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[CAIA]   Token endpoint: ${metadata.token_endpoint}`);",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 236,
+      "variable": "Token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-23",
+    "fingerprint": "4097556343ce",
+    "category": "static-review",
+    "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:247",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:247 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 247",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[CAIA] Token exchange successful');",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 247,
+      "variable": "Token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-24",
+    "fingerprint": "952d4f3a21a6",
+    "category": "static-review",
+    "title": "Secret: log call references 'Token' at ../ship/api/src/services/caia.ts:257",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:257 interpolates a value named 'Token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 257",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('[CAIA] Token exchange FAILED:');",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 257,
+      "variable": "Token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-25",
+    "fingerprint": "9a1e8f23948c",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:279",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:279 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 279",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('[CAIA] No ID token claims in response');",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 279,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-26",
+    "fingerprint": "91b8a7cac521",
+    "category": "static-review",
+    "title": "Secret: log call references 'token' at ../ship/api/src/services/caia.ts:282",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:282 interpolates a value named 'token'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 282",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[CAIA] ID token claims received:', {",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 282,
+      "variable": "token"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-27",
+    "fingerprint": "492bbe12e80b",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/caia.ts:349",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/caia.ts:349 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/caia.ts",
+    "repro": [
+      "Open ../ship/api/src/services/caia.ts",
+      "Jump to line 349",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[CAIA]   Client Secret: ${clientSecret ? '[REDACTED - ' + clientSecret.length + ' chars]' : '[EMPTY]'}`);",
+      "file": "../ship/api/src/services/caia.ts",
+      "line": 349,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-28",
+    "fingerprint": "22c5eef69802",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:67",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:67 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 67",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager] Fetching CAIA credentials from: ${secretName}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 67,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-29",
+    "fingerprint": "dc7ad9271ca0",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:74",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:74 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 74",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] Secret exists but has no value');",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 74,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-30",
+    "fingerprint": "87570d1c7d7e",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:82",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:82 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 82",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] Secret exists but is incomplete:', {",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 82,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-31",
+    "fingerprint": "a7af24d66ca6",
+    "category": "static-review",
+    "title": "Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:90",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:90 interpolates a value named 'Credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 90",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] Credentials loaded successfully:', {",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 90,
+      "variable": "Credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-32",
+    "fingerprint": "fa49078b14ae",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:106",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:106 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 106",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager] Secret not found, creating placeholder: ${secretName}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 106,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-33",
+    "fingerprint": "95b9bc7362e5",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:112",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:112 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 112",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('[SecretsManager] Failed to fetch CAIA credentials:', err);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 112,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-34",
+    "fingerprint": "6346df8fe51f",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:130",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:130 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 130",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager] Saving CAIA credentials to: ${secretName}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 130,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-35",
+    "fingerprint": "c4a1c73e5da1",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:131",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:131 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 131",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager]   Issuer URL: ${credentials.issuer_url}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 131,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-36",
+    "fingerprint": "e160b5cf4f60",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:132",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:132 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 132",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager]   Client ID: ${credentials.client_id}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 132,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-37",
+    "fingerprint": "f133dd160e9c",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:133",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:133 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 133",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`[SecretsManager]   Secret length: ${credentials.client_secret?.length || 0} chars`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 133,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-38",
+    "fingerprint": "bfcf7f0ea078",
+    "category": "static-review",
+    "title": "Secret: log call references 'Credentials' at ../ship/api/src/services/secrets-manager.ts:141",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:141 interpolates a value named 'Credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 141",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] Credentials saved successfully (updated existing secret)');",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 141,
+      "variable": "Credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-39",
+    "fingerprint": "12f36ab0b3fd",
+    "category": "static-review",
+    "title": "Secret: log call references 'Secret' at ../ship/api/src/services/secrets-manager.ts:145",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:145 interpolates a value named 'Secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 145",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] Secret not found, creating new secret...');",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 145,
+      "variable": "Secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-40",
+    "fingerprint": "76b8ac46e2f2",
+    "category": "static-review",
+    "title": "Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:152",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:152 interpolates a value named 'secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 152",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log('[SecretsManager] New secret created successfully');",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 152,
+      "variable": "secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-41",
+    "fingerprint": "00b5c722fe31",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:155",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:155 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 155",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('[SecretsManager] Failed to save credentials:', err);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 155,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-42",
+    "fingerprint": "6ed413e8f37a",
+    "category": "static-review",
+    "title": "Secret: log call references 'secret' at ../ship/api/src/services/secrets-manager.ts:172",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:172 interpolates a value named 'secret'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 172",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.log(`Created empty secret: ${secretName}`);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 172,
+      "variable": "secret"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutlgl-43",
+    "fingerprint": "eb5e2b706255",
+    "category": "static-review",
+    "title": "Secret: log call references 'credentials' at ../ship/api/src/services/secrets-manager.ts:179",
+    "severity": "medium",
+    "description": "A server-side log statement at ../ship/api/src/services/secrets-manager.ts:179 interpolates a value named 'credentials'. If the interpolated argument is the raw credential (rather than a metadata field like 'token_id' or a boolean 'hasPassword?'), every log shipment now contains the secret. Audit the call manually.",
+    "timestamp": "2026-05-23T21:22:08.997Z",
+    "endpoint": "../ship/api/src/services/secrets-manager.ts",
+    "repro": [
+      "Open ../ship/api/src/services/secrets-manager.ts",
+      "Jump to line 179",
+      "Inspect the interpolated value; confirm whether the raw credential is logged"
+    ],
+    "evidence": {
+      "call": "console.error('Failed to create CAIA credentials secret:', err);",
+      "file": "../ship/api/src/services/secrets-manager.ts",
+      "line": 179,
+      "variable": "credentials"
+    },
+    "recommendation": "Log identifiers, not credentials. Strip Authorization/Cookie headers before structured-logging request objects, and redact password/token values from any payload echoed into a logger."
+  },
+  {
+    "id": "F-mpiutm7o-44",
+    "fingerprint": "fbe7a0e4dcba",
+    "category": "static-review",
+    "title": "Rate-limit: burst skipped for /api/documents (no shared session)",
+    "severity": "info",
+    "description": "Skipped GET burst against http://143.198.163.184/api/documents because the route requires authentication and no shared session was bootstrapped. Bursting unauthenticated only stresses authMiddleware, never the route's rate limiter, so the result would be a false negative.",
+    "timestamp": "2026-05-23T21:22:09.972Z",
+    "endpoint": "/api/documents",
+    "repro": [
+      "Re-run with --login or seed the target so /api/auth/login succeeds",
+      "Confirm burst on /api/documents then sees a mix of 200 and 429"
+    ],
+    "recommendation": "Bootstrap a session so authenticated burst probes reach the route handler."
+  },
+  {
+    "id": "F-mpiutmds-45",
+    "fingerprint": "efe1ee624928",
+    "category": "deps",
+    "title": "Vulnerable dependency: picomatch",
+    "severity": "high",
+    "description": "Vulnerable dependency picomatch \u003e=4.0.0 \u003c4.0.4 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@\u003e=4.0.4. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.192Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"picomatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-c2c7-rcm5-vvqj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "picomatch",
+        "version": "\u003e=4.0.4"
+      },
+      "package": "picomatch",
+      "version-range": "\u003e=4.0.0 \u003c4.0.4"
+    },
+    "recommendation": "Upgrade picomatch to \u003e=4.0.4 or later."
+  },
+  {
+    "id": "F-mpiutmf5-46",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=5.0.0 \u003c5.1.8 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@\u003e=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.241Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-7r86-cg39-jmmj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=5.1.8"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=5.0.0 \u003c5.1.8"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=5.1.8 or later."
+  },
+  {
+    "id": "F-mpiutmgj-47",
+    "fingerprint": "22f247e9dce2",
+    "category": "deps",
+    "title": "Vulnerable dependency: undici",
+    "severity": "high",
+    "description": "Vulnerable dependency undici \u003e=7.0.0 \u003c7.24.0 (advisory: GHSA-vrm6-8vpv-qv8q). Fix available: undici@\u003e=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.291Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"undici\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-vrm6-8vpv-qv8q"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "undici",
+        "version": "\u003e=7.24.0"
+      },
+      "package": "undici",
+      "version-range": "\u003e=7.0.0 \u003c7.24.0"
+    },
+    "recommendation": "Upgrade undici to \u003e=7.24.0 or later."
+  },
+  {
+    "id": "F-mpiutmhx-48",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=5.0.0 \u003c5.1.7 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@\u003e=5.1.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.341Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-3ppc-4f35-3m26"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=5.1.7"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=5.0.0 \u003c5.1.7"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=5.1.7 or later."
+  },
+  {
+    "id": "F-mpiutmjd-49",
+    "fingerprint": "e45ca122ce64",
+    "category": "deps",
+    "title": "Vulnerable dependency: @hono/node-server",
+    "severity": "high",
+    "description": "Vulnerable dependency @hono/node-server \u003c1.19.10 (advisory: GHSA-wc8c-qw6v-h7f6). Fix available: @hono/node-server@\u003e=1.19.10. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.393Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"@hono/node-server\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-wc8c-qw6v-h7f6"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "@hono/node-server",
+        "version": "\u003e=1.19.10"
+      },
+      "package": "@hono/node-server",
+      "version-range": "\u003c1.19.10"
+    },
+    "recommendation": "Upgrade @hono/node-server to \u003e=1.19.10 or later."
+  },
+  {
+    "id": "F-mpiutmkt-50",
+    "fingerprint": "f8c8983290f6",
+    "category": "deps",
+    "title": "Vulnerable dependency: flatted",
+    "severity": "high",
+    "description": "Vulnerable dependency flatted \u003c3.4.0 (advisory: GHSA-25h7-pfq9-p65f). Fix available: flatted@\u003e=3.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.445Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"flatted\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-25h7-pfq9-p65f"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "flatted",
+        "version": "\u003e=3.4.0"
+      },
+      "package": "flatted",
+      "version-range": "\u003c3.4.0"
+    },
+    "recommendation": "Upgrade flatted to \u003e=3.4.0 or later."
+  },
+  {
+    "id": "F-mpiutmm6-51",
+    "fingerprint": "22f247e9dce2",
+    "category": "deps",
+    "title": "Vulnerable dependency: undici",
+    "severity": "high",
+    "description": "Vulnerable dependency undici \u003e=7.0.0 \u003c7.24.0 (advisory: GHSA-v9p9-hfj2-hcw8). Fix available: undici@\u003e=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.494Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"undici\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-v9p9-hfj2-hcw8"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "undici",
+        "version": "\u003e=7.24.0"
+      },
+      "package": "undici",
+      "version-range": "\u003e=7.0.0 \u003c7.24.0"
+    },
+    "recommendation": "Upgrade undici to \u003e=7.24.0 or later."
+  },
+  {
+    "id": "F-mpiutmnl-52",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=9.0.0 \u003c9.0.6 (advisory: GHSA-3ppc-4f35-3m26). Fix available: minimatch@\u003e=9.0.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.545Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-3ppc-4f35-3m26"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=9.0.6"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=9.0.0 \u003c9.0.6"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=9.0.6 or later."
+  },
+  {
+    "id": "F-mpiutmoy-53",
+    "fingerprint": "2e99e366f138",
+    "category": "deps",
+    "title": "Vulnerable dependency: hono",
+    "severity": "high",
+    "description": "Vulnerable dependency hono \u003c4.12.4 (advisory: GHSA-q5qw-h33p-qvwr). Fix available: hono@\u003e=4.12.4. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.594Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"hono\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-q5qw-h33p-qvwr"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "hono",
+        "version": "\u003e=4.12.4"
+      },
+      "package": "hono",
+      "version-range": "\u003c4.12.4"
+    },
+    "recommendation": "Upgrade hono to \u003e=4.12.4 or later."
+  },
+  {
+    "id": "F-mpiutmqe-54",
+    "fingerprint": "f8c8983290f6",
+    "category": "deps",
+    "title": "Vulnerable dependency: flatted",
+    "severity": "high",
+    "description": "Vulnerable dependency flatted \u003c=3.4.1 (advisory: GHSA-rf6f-7fwh-wjgh). Fix available: flatted@\u003e=3.4.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.646Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"flatted\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-rf6f-7fwh-wjgh"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "flatted",
+        "version": "\u003e=3.4.2"
+      },
+      "package": "flatted",
+      "version-range": "\u003c=3.4.1"
+    },
+    "recommendation": "Upgrade flatted to \u003e=3.4.2 or later."
+  },
+  {
+    "id": "F-mpiutmrs-55",
+    "fingerprint": "1867a690552d",
+    "category": "deps",
+    "title": "Vulnerable dependency: fast-uri",
+    "severity": "high",
+    "description": "Vulnerable dependency fast-uri \u003c=3.1.0 (advisory: GHSA-q3j6-qgpj-74h6). Fix available: fast-uri@\u003e=3.1.1. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.696Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"fast-uri\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-q3j6-qgpj-74h6"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "fast-uri",
+        "version": "\u003e=3.1.1"
+      },
+      "package": "fast-uri",
+      "version-range": "\u003c=3.1.0"
+    },
+    "recommendation": "Upgrade fast-uri to \u003e=3.1.1 or later."
+  },
+  {
+    "id": "F-mpiutmt8-56",
+    "fingerprint": "3619528a6ca8",
+    "category": "deps",
+    "title": "Vulnerable dependency: path-to-regexp",
+    "severity": "high",
+    "description": "Vulnerable dependency path-to-regexp \u003e=8.0.0 \u003c8.4.0 (advisory: GHSA-j3q9-mxjg-w52f). Fix available: path-to-regexp@\u003e=8.4.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.748Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"path-to-regexp\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-j3q9-mxjg-w52f"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "path-to-regexp",
+        "version": "\u003e=8.4.0"
+      },
+      "package": "path-to-regexp",
+      "version-range": "\u003e=8.0.0 \u003c8.4.0"
+    },
+    "recommendation": "Upgrade path-to-regexp to \u003e=8.4.0 or later."
+  },
+  {
+    "id": "F-mpiutmum-57",
+    "fingerprint": "58612dfffa53",
+    "category": "deps",
+    "title": "Vulnerable dependency: vite",
+    "severity": "high",
+    "description": "Vulnerable dependency vite \u003e=6.0.0 \u003c=6.4.1 (advisory: GHSA-p9ff-h696-f583). Fix available: vite@\u003e=6.4.2. Affected features: frontend.",
+    "timestamp": "2026-05-23T21:22:10.798Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"vite\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-p9ff-h696-f583"
+      ],
+      "features": [
+        "frontend"
+      ],
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "vite",
+        "version": "\u003e=6.4.2"
+      },
+      "package": "vite",
+      "version-range": "\u003e=6.0.0 \u003c=6.4.1"
+    },
+    "recommendation": "Upgrade vite to \u003e=6.4.2 or later."
+  },
+  {
+    "id": "F-mpiutmw0-58",
+    "fingerprint": "aeaf45a2151c",
+    "category": "deps",
+    "title": "Vulnerable dependency: protobufjs",
+    "severity": "critical",
+    "description": "Vulnerable dependency protobufjs \u003c7.5.5 (advisory: GHSA-xq3m-2v4x-88gg). Fix available: protobufjs@\u003e=7.5.5. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.848Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"protobufjs\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-xq3m-2v4x-88gg"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "protobufjs",
+        "version": "\u003e=7.5.5"
+      },
+      "package": "protobufjs",
+      "version-range": "\u003c7.5.5"
+    },
+    "recommendation": "Upgrade protobufjs to \u003e=7.5.5 or later."
+  },
+  {
+    "id": "F-mpiutmxd-59",
+    "fingerprint": "4b09be754484",
+    "category": "deps",
+    "title": "Vulnerable dependency: svgo",
+    "severity": "high",
+    "description": "Vulnerable dependency svgo \u003e=3.0.0 \u003c3.3.3 (advisory: GHSA-xpqw-6gx7-v673). Fix available: svgo@\u003e=3.3.3. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.897Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"svgo\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-xpqw-6gx7-v673"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "svgo",
+        "version": "\u003e=3.3.3"
+      },
+      "package": "svgo",
+      "version-range": "\u003e=3.0.0 \u003c3.3.3"
+    },
+    "recommendation": "Upgrade svgo to \u003e=3.3.3 or later."
+  },
+  {
+    "id": "F-mpiutmyr-60",
+    "fingerprint": "22f247e9dce2",
+    "category": "deps",
+    "title": "Vulnerable dependency: undici",
+    "severity": "high",
+    "description": "Vulnerable dependency undici \u003e=7.0.0 \u003c7.24.0 (advisory: GHSA-f269-vfmq-vjvj). Fix available: undici@\u003e=7.24.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.947Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"undici\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-f269-vfmq-vjvj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "undici",
+        "version": "\u003e=7.24.0"
+      },
+      "package": "undici",
+      "version-range": "\u003e=7.0.0 \u003c7.24.0"
+    },
+    "recommendation": "Upgrade undici to \u003e=7.24.0 or later."
+  },
+  {
+    "id": "F-mpiutn06-61",
+    "fingerprint": "22bda0c3c250",
+    "category": "deps",
+    "title": "Vulnerable dependency: fast-xml-parser",
+    "severity": "high",
+    "description": "Vulnerable dependency fast-xml-parser \u003e=5.0.0 \u003c5.5.6 (advisory: GHSA-8gc5-j5rx-235r). Fix available: fast-xml-parser@\u003e=5.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:10.998Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"fast-xml-parser\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-8gc5-j5rx-235r"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "fast-xml-parser",
+        "version": "\u003e=5.5.6"
+      },
+      "package": "fast-xml-parser",
+      "version-range": "\u003e=5.0.0 \u003c5.5.6"
+    },
+    "recommendation": "Upgrade fast-xml-parser to \u003e=5.5.6 or later."
+  },
+  {
+    "id": "F-mpiutn1n-62",
+    "fingerprint": "7e7a4829079e",
+    "category": "deps",
+    "title": "Vulnerable dependency: lodash",
+    "severity": "high",
+    "description": "Vulnerable dependency lodash \u003e=4.0.0 \u003c=4.17.23 (advisory: GHSA-r5fr-rjxr-66jc). Fix available: lodash@\u003e=4.18.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.051Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"lodash\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-r5fr-rjxr-66jc"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "lodash",
+        "version": "\u003e=4.18.0"
+      },
+      "package": "lodash",
+      "version-range": "\u003e=4.0.0 \u003c=4.17.23"
+    },
+    "recommendation": "Upgrade lodash to \u003e=4.18.0 or later."
+  },
+  {
+    "id": "F-mpiutn32-63",
+    "fingerprint": "a963336d1ccd",
+    "category": "deps",
+    "title": "Vulnerable dependency: rollup",
+    "severity": "high",
+    "description": "Vulnerable dependency rollup \u003e=4.0.0 \u003c4.59.0 (advisory: GHSA-mw96-cpmx-2vgc). Fix available: rollup@\u003e=4.59.0. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.102Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"rollup\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-mw96-cpmx-2vgc"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "rollup",
+        "version": "\u003e=4.59.0"
+      },
+      "package": "rollup",
+      "version-range": "\u003e=4.0.0 \u003c4.59.0"
+    },
+    "recommendation": "Upgrade rollup to \u003e=4.59.0 or later."
+  },
+  {
+    "id": "F-mpiutn4g-64",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=9.0.0 \u003c9.0.7 (advisory: GHSA-7r86-cg39-jmmj). Fix available: minimatch@\u003e=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.152Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-7r86-cg39-jmmj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=9.0.7"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=9.0.0 \u003c9.0.7"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=9.0.7 or later."
+  },
+  {
+    "id": "F-mpiutn5t-65",
+    "fingerprint": "1867a690552d",
+    "category": "deps",
+    "title": "Vulnerable dependency: fast-uri",
+    "severity": "high",
+    "description": "Vulnerable dependency fast-uri \u003c=3.1.1 (advisory: GHSA-v39h-62p7-jpjc). Fix available: fast-uri@\u003e=3.1.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.201Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"fast-uri\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-v39h-62p7-jpjc"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "fast-uri",
+        "version": "\u003e=3.1.2"
+      },
+      "package": "fast-uri",
+      "version-range": "\u003c=3.1.1"
+    },
+    "recommendation": "Upgrade fast-uri to \u003e=3.1.2 or later."
+  },
+  {
+    "id": "F-mpiutn77-66",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=5.0.0 \u003c5.1.8 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@\u003e=5.1.8. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.251Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-23c5-xmqv-rm74"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=5.1.8"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=5.0.0 \u003c5.1.8"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=5.1.8 or later."
+  },
+  {
+    "id": "F-mpiutn8k-67",
+    "fingerprint": "aeaf45a2151c",
+    "category": "deps",
+    "title": "Vulnerable dependency: protobufjs",
+    "severity": "high",
+    "description": "Vulnerable dependency protobufjs \u003c=7.5.5 (advisory: GHSA-75px-5xx7-5xc7). Fix available: protobufjs@\u003e=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.300Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"protobufjs\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-75px-5xx7-5xc7"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "protobufjs",
+        "version": "\u003e=7.5.6"
+      },
+      "package": "protobufjs",
+      "version-range": "\u003c=7.5.5"
+    },
+    "recommendation": "Upgrade protobufjs to \u003e=7.5.6 or later."
+  },
+  {
+    "id": "F-mpiutn9y-68",
+    "fingerprint": "22bda0c3c250",
+    "category": "deps",
+    "title": "Vulnerable dependency: fast-xml-parser",
+    "severity": "critical",
+    "description": "Vulnerable dependency fast-xml-parser \u003e=5.0.0 \u003c5.3.5 (advisory: GHSA-m7jm-9gc2-mpf2). Fix available: fast-xml-parser@\u003e=5.3.5. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.350Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"fast-xml-parser\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-m7jm-9gc2-mpf2"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "fast-xml-parser",
+        "version": "\u003e=5.3.5"
+      },
+      "package": "fast-xml-parser",
+      "version-range": "\u003e=5.0.0 \u003c5.3.5"
+    },
+    "recommendation": "Upgrade fast-xml-parser to \u003e=5.3.5 or later."
+  },
+  {
+    "id": "F-mpiutnbc-69",
+    "fingerprint": "aeaf45a2151c",
+    "category": "deps",
+    "title": "Vulnerable dependency: protobufjs",
+    "severity": "high",
+    "description": "Vulnerable dependency protobufjs \u003c=7.5.5 (advisory: GHSA-66ff-xgx4-vchm). Fix available: protobufjs@\u003e=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.400Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"protobufjs\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-66ff-xgx4-vchm"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "protobufjs",
+        "version": "\u003e=7.5.6"
+      },
+      "package": "protobufjs",
+      "version-range": "\u003c=7.5.5"
+    },
+    "recommendation": "Upgrade protobufjs to \u003e=7.5.6 or later."
+  },
+  {
+    "id": "F-mpiutncq-70",
+    "fingerprint": "aeaf45a2151c",
+    "category": "deps",
+    "title": "Vulnerable dependency: protobufjs",
+    "severity": "high",
+    "description": "Vulnerable dependency protobufjs \u003c=7.5.5 (advisory: GHSA-jvwf-75h9-cwgg). Fix available: protobufjs@\u003e=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.450Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"protobufjs\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-jvwf-75h9-cwgg"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "protobufjs",
+        "version": "\u003e=7.5.6"
+      },
+      "package": "protobufjs",
+      "version-range": "\u003c=7.5.5"
+    },
+    "recommendation": "Upgrade protobufjs to \u003e=7.5.6 or later."
+  },
+  {
+    "id": "F-mpiutne4-71",
+    "fingerprint": "0c314c79bb96",
+    "category": "deps",
+    "title": "Vulnerable dependency: minimatch",
+    "severity": "high",
+    "description": "Vulnerable dependency minimatch \u003e=9.0.0 \u003c9.0.7 (advisory: GHSA-23c5-xmqv-rm74). Fix available: minimatch@\u003e=9.0.7. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.500Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"minimatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-23c5-xmqv-rm74"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "minimatch",
+        "version": "\u003e=9.0.7"
+      },
+      "package": "minimatch",
+      "version-range": "\u003e=9.0.0 \u003c9.0.7"
+    },
+    "recommendation": "Upgrade minimatch to \u003e=9.0.7 or later."
+  },
+  {
+    "id": "F-mpiutnfi-72",
+    "fingerprint": "aeaf45a2151c",
+    "category": "deps",
+    "title": "Vulnerable dependency: protobufjs",
+    "severity": "high",
+    "description": "Vulnerable dependency protobufjs \u003c=7.5.5 (advisory: GHSA-685m-2w69-288q). Fix available: protobufjs@\u003e=7.5.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.550Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"protobufjs\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-685m-2w69-288q"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "protobufjs",
+        "version": "\u003e=7.5.6"
+      },
+      "package": "protobufjs",
+      "version-range": "\u003c=7.5.5"
+    },
+    "recommendation": "Upgrade protobufjs to \u003e=7.5.6 or later."
+  },
+  {
+    "id": "F-mpiutngx-73",
+    "fingerprint": "22bda0c3c250",
+    "category": "deps",
+    "title": "Vulnerable dependency: fast-xml-parser",
+    "severity": "high",
+    "description": "Vulnerable dependency fast-xml-parser \u003e=5.0.0 \u003c5.3.6 (advisory: GHSA-jmr7-xgp7-cmfj). Fix available: fast-xml-parser@\u003e=5.3.6. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.601Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"fast-xml-parser\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-jmr7-xgp7-cmfj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "fast-xml-parser",
+        "version": "\u003e=5.3.6"
+      },
+      "package": "fast-xml-parser",
+      "version-range": "\u003e=5.0.0 \u003c5.3.6"
+    },
+    "recommendation": "Upgrade fast-xml-parser to \u003e=5.3.6 or later."
+  },
+  {
+    "id": "F-mpiutnib-74",
+    "fingerprint": "3619528a6ca8",
+    "category": "deps",
+    "title": "Vulnerable dependency: path-to-regexp",
+    "severity": "high",
+    "description": "Vulnerable dependency path-to-regexp \u003c0.1.13 (advisory: GHSA-37ch-88jc-xwx2). Fix available: path-to-regexp@\u003e=0.1.13. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.651Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"path-to-regexp\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-37ch-88jc-xwx2"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "path-to-regexp",
+        "version": "\u003e=0.1.13"
+      },
+      "package": "path-to-regexp",
+      "version-range": "\u003c0.1.13"
+    },
+    "recommendation": "Upgrade path-to-regexp to \u003e=0.1.13 or later."
+  },
+  {
+    "id": "F-mpiutnjr-75",
+    "fingerprint": "efe1ee624928",
+    "category": "deps",
+    "title": "Vulnerable dependency: picomatch",
+    "severity": "high",
+    "description": "Vulnerable dependency picomatch \u003c2.3.2 (advisory: GHSA-c2c7-rcm5-vvqj). Fix available: picomatch@\u003e=2.3.2. Affected features: not detected in api/, web/, or shared/ source trees.",
+    "timestamp": "2026-05-23T21:22:11.703Z",
+    "repro": [
+      "cd ../ship",
+      "pnpm audit --json",
+      "Look for entries under \"picomatch\""
+    ],
+    "evidence": {
+      "advisories": [
+        "GHSA-c2c7-rcm5-vvqj"
+      ],
+      "features": null,
+      "fix-available": {
+        "isSemVerMajor": false,
+        "name": "picomatch",
+        "version": "\u003e=2.3.2"
+      },
+      "package": "picomatch",
+      "version-range": "\u003c2.3.2"
+    },
+    "recommendation": "Upgrade picomatch to \u003e=2.3.2 or later."
+  },
+  {
+    "id": "F-mpiutl4h-1",
+    "fingerprint": "38ede69df9a3",
+    "category": "input",
+    "title": "input probe could not bootstrap a session - write-tests skipped",
+    "severity": "info",
+    "description": "Input probe could not authenticate against http://143.198.163.184. Stored-XSS and length probes were skipped; reflected-XSS and SQLi probes still ran (those endpoints will return 401 without a session, yielding no findings).",
+    "timestamp": "2026-05-23T21:22:08.561Z",
+    "endpoint": "/api/auth/login",
+    "repro": [
+      "POST http://143.198.163.184/api/auth/login with the configured credentials",
+      "Inspect the response body for the failure reason"
+    ],
+    "recommendation": "Re-run with --login email:password against a target seeded with credentials."
+  }
+]

@@ -18,6 +18,7 @@ import (
 	"shipshapesec/internal/format"
 	"shipshapesec/internal/historystore"
 	"shipshapesec/internal/httpclient"
+	"shipshapesec/internal/logging"
 	"shipshapesec/internal/probes"
 	"shipshapesec/internal/runner"
 	"shipshapesec/internal/suppress"
@@ -105,7 +106,30 @@ func runScan(cmd *cobra.Command, args []string) error {
 	// subcommand also overrides. Otherwise: TTY → TUI.
 	tuiMode := scanFlagTUI || (!scanFlagHeadless && isatty.IsTerminal(os.Stdout.Fd()))
 
-	if !flagQuiet {
+	// Build the structured logger. --verbose is shorthand for debug
+	// level. TUI mode silences slog (bubbletea owns the screen).
+	logLevel := flagLogLevel
+	if flagVerbose && logLevel == "info" {
+		logLevel = "debug"
+	}
+	logger, err := logging.FromFlags(flagLogFormat, logLevel)
+	if err != nil {
+		return err
+	}
+	if tuiMode {
+		logger = logging.Discard()
+	}
+	logging.SetDefault(logger)
+
+	if !flagQuiet && !tuiMode {
+		logger.Info("scan.start",
+			"target", cfg.Target,
+			"ws", cfg.WS,
+			"out", cfg.Out,
+			"ship_dir", cfg.ShipDir,
+			"probes", scanFlagOnly,
+		)
+	} else if !flagQuiet && tuiMode {
 		fmt.Printf("shipshapesec: target=%s  ws=%s  out=%s  ship-dir=%s\n",
 			cfg.Target, cfg.WS, cfg.Out, cfg.ShipDir)
 	}
@@ -127,6 +151,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 			HTTP:   doer,
 			Stdout: os.Stdout,
 			Stderr: os.Stderr,
+			Logger: logger,
 		})
 		if err != nil {
 			return fmt.Errorf("probe run failed: %w", err)
@@ -138,11 +163,11 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if !scanFlagNoSuppress {
 		base, err := suppress.Load(flagBaseline)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "shipshapesec: failed to load baseline:", err)
+			logger.Warn("baseline.load_failed", "path", flagBaseline, "err", err.Error())
 		} else if base != nil {
 			n := suppress.Apply(base, findings)
-			if !flagQuiet && n > 0 {
-				fmt.Fprintf(os.Stderr, "shipshapesec: %d findings suppressed by baseline\n", n)
+			if n > 0 {
+				logger.Info("baseline.applied", "suppressed", n)
 			}
 		}
 	}
@@ -163,10 +188,14 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("persist history: %w", err)
 	}
-	if !flagQuiet {
-		fmt.Fprintf(os.Stderr, "shipshapesec: saved run %s (%s)\n",
-			persisted.Meta.ID, persisted.Short())
-	}
+	logger.Info("scan.complete",
+		"id", persisted.Meta.ID,
+		"short", persisted.Short(),
+		"findings", persisted.Meta.Summary.Total,
+		"max_severity", string(persisted.Meta.Summary.MaxSeverity),
+		"exit_code", persisted.Meta.Summary.ExitCode,
+		"duration_ms", persisted.Meta.DurationMs,
+	)
 
 	// Optional stdout render in the requested format. JSON / SARIF /
 	// JSONL go to stdout when the user explicitly asked; otherwise
