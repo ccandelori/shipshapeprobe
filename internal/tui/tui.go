@@ -39,6 +39,11 @@ type Model struct {
 	browser   *browserModel
 
 	findings []*finding.Finding
+	// retained holds the findings from probes NOT being re-run, set when
+	// the user reruns a single probe so the merge in allProbesDoneMsg can
+	// fold the fresh result back in without losing the rest. nil for a
+	// full scan or rerun-all.
+	retained []*finding.Finding
 	width    int
 	height   int
 
@@ -117,13 +122,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case allProbesDoneMsg:
-		_, _ = report.WriteJSON(m.cfg.Out, msg.Findings)
-		_, _ = report.WriteMarkdown(m.cfg.Out, msg.Findings)
-		m.findings = msg.Findings
-		m.lastFindings = msg.Findings
-		m.lastMaxSev = severity.Max(severityLevels(msg.Findings))
+		// Fold the fresh result into any retained findings (set when a
+		// single probe was re-run) so the other probes' findings survive.
+		merged := msg.Findings
+		if len(m.retained) > 0 {
+			merged = append(append([]*finding.Finding{}, m.retained...), msg.Findings...)
+		}
+		m.retained = nil
+		_, _ = report.WriteJSON(m.cfg.Out, merged)
+		_, _ = report.WriteMarkdown(m.cfg.Out, merged)
+		m.findings = merged
+		m.lastFindings = merged
+		m.lastMaxSev = severity.Max(severityLevels(merged))
 		m.lastExitCode = severity.ExitCode(m.lastMaxSev)
-		m.browser = newBrowser(msg.Findings)
+		m.browser = newBrowser(merged)
 		m.phase = phaseBrowser
 		// Trigger initial layout by replaying the cached window size.
 		if m.width > 0 {
@@ -143,13 +155,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.phase = phasePicker
 			return m, m.picker.Init()
 		case "rerun-all":
+			m.retained = nil // fresh full run; nothing to fold back in
 			m.dashboard = newDashboard(m.cfg, m.httpDo, probes.Select(m.cfg))
 			m.browser = nil
 			m.phase = phaseRunning
 			return m, m.dashboard.Init()
 		case "rerun-probe":
-			// Rerun just the probe whose category matches msg.Category,
-			// keep other findings.
+			// Rerun just the probe whose category matches msg.Category;
+			// hold the other categories' findings to merge back in when
+			// the re-run completes.
 			cfgWithOnly := m.cfg
 			cfgWithOnly.Only = []finding.Category{msg.Category}
 			retained := []*finding.Finding{}
@@ -158,7 +172,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					retained = append(retained, f)
 				}
 			}
-			m.findings = retained
+			m.retained = retained
 			m.dashboard = newDashboard(cfgWithOnly, m.httpDo, probes.Select(cfgWithOnly))
 			m.browser = nil
 			m.phase = phaseRunning

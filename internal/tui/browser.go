@@ -97,6 +97,13 @@ func (b *browserModel) Update(msg tea.Msg) (*browserModel, tea.Cmd) {
 			switch msg.String() {
 			case "ctrl+c":
 				return b, func() tea.Msg { return browserActionMsg{Action: "quit"} }
+			case "/":
+				// Dismiss help and open search in one keystroke.
+				b.showHelp = false
+				b.searching = true
+				b.searchIn.SetValue(b.query)
+				b.searchIn.Focus()
+				return b, textinput.Blink
 			case "?", "esc", "q", "enter", " ":
 				b.showHelp = false
 			}
