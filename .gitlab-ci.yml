@@ -1,0 +1,54 @@
+# GitLab CI for shipshapesec itself. Mirrors .github/workflows/ci.yml.
+# Three stages: tidy/vet → test → build.
+
+default:
+  image: golang:1.25
+  tags: [docker]
+
+variables:
+  GOFLAGS: "-mod=readonly"
+  GOCACHE: "$CI_PROJECT_DIR/.gocache"
+  GOMODCACHE: "$CI_PROJECT_DIR/.gomodcache"
+
+cache:
+  key:
+    files: [go.sum]
+  paths:
+    - .gocache/
+    - .gomodcache/
+
+stages:
+  - check
+  - test
+  - build
+
+tidy:
+  stage: check
+  script:
+    - go mod tidy
+    - git diff --exit-code go.mod go.sum
+
+vet:
+  stage: check
+  script:
+    - go vet ./...
+
+test:
+  stage: test
+  script:
+    - go test -race -count=1 -timeout=180s ./...
+  artifacts:
+    when: on_failure
+    paths:
+      - .shipshapesec/
+    expire_in: 1 week
+
+build:
+  stage: build
+  script:
+    - go build -o shipshapesec ./cmd/shipshapesec
+    - ./shipshapesec version
+  artifacts:
+    paths:
+      - shipshapesec
+    expire_in: 1 week
