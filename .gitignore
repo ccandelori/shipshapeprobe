@@ -10,6 +10,9 @@ coverage.html
 reports/
 out/
 
+# Local state — per-user run history + suppression baseline
+.shipshapesec/
+
 # OS / editor
 .DS_Store
 .idea/
