@@ -109,6 +109,43 @@ func TestUnauthConnectionQuietWhenRejected(t *testing.T) {
 	}
 }
 
+func TestPostTestHealthAttribution(t *testing.T) {
+	var healthy atomic.Bool
+	srv, wsBase := wsServer(t, wsServerOpts{}, &healthy)
+	defer srv.Close()
+	rc := probes.RunContext{
+		Cfg:  config.Config{Target: srv.URL, WS: wsBase},
+		HTTP: httpclient.New(),
+	}
+	ctx := context.Background()
+	okBaseline := HealthResult{OK: true, Status: 200}
+	downBaseline := HealthResult{OK: false, Status: 502}
+
+	// The false positive the fix prevents: server already unhealthy at
+	// baseline -> a post-test failure is NOT the test's fault.
+	healthy.Store(false)
+	if _, crashed := postTestHealth(ctx, rc, downBaseline, true); crashed {
+		t.Error("must not attribute a crash when the server was already unhealthy at baseline")
+	}
+
+	// Test never exercised the server -> not attributable.
+	if _, crashed := postTestHealth(ctx, rc, okBaseline, false); crashed {
+		t.Error("must not attribute a crash when the test never ran (testRan=false)")
+	}
+
+	// Healthy baseline + test ran + sustained post-test failure ->
+	// attributable.
+	if _, crashed := postTestHealth(ctx, rc, okBaseline, true); !crashed {
+		t.Error("sustained post-test failure after a healthy baseline should be attributed")
+	}
+
+	// Transient failure that recovers on re-poll -> not attributable.
+	healthy.Store(true)
+	if _, crashed := postTestHealth(ctx, rc, okBaseline, true); crashed {
+		t.Error("a recovered health check should not be attributed as a crash")
+	}
+}
+
 func TestCrashDetected(t *testing.T) {
 	if crashDetected(sendWatchResult{Closed: false}) {
 		t.Error("not closed -> no crash")
@@ -142,10 +179,10 @@ func TestRunWithoutSessionCookieSkips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out) == 0 || out[0].Severity != severity.Info {
-		t.Errorf("expected single :info skip; got %v", titlesOf(out))
+	if len(out) == 0 || out[0].Severity != severity.High {
+		t.Errorf("expected single :high coverage-loss skip; got %v", titlesOf(out))
 	}
-	if !strings.Contains(out[0].Title, "Skipped") {
+	if !strings.Contains(out[0].Title, "coverage lost") {
 		t.Errorf("title = %q", out[0].Title)
 	}
 }

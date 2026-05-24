@@ -38,6 +38,11 @@ const (
 	settleMs            = 300
 	healthcheckTimeoutMs = 2000
 	preflightTimeoutMs  = 4000
+	// A post-test health failure is only treated as a crash if it
+	// persists across this many confirmation re-polls (spaced by the
+	// delay below). One transient non-2xx is not a crash.
+	healthConfirmPolls   = 3
+	healthConfirmDelayMs = 750
 	mbThreshold         = 1048576
 	connBurstCount      = 35
 	msgBurstCount       = 75
@@ -52,7 +57,7 @@ var oversizedSizes = []int{1024, 102400, 1048576, 10485760}
 // failure doesn't abort the rest.
 func (p Probe) Run(ctx context.Context, rc probes.RunContext) ([]*finding.Finding, error) {
 	if rc.SessionCookie == "" {
-		return []*finding.Finding{infoSkip("test-suite", wsURL(rc, defaultDocType, ""), "no shared session cookie")}, nil
+		return []*finding.Finding{suiteSkip(wsURL(rc, defaultDocType, ""))}, nil
 	}
 	// Bootstrap a wiki doc so frame-validation tests target a real room.
 	seed := bootstrapDoc(ctx, rc)
@@ -73,8 +78,15 @@ func (p Probe) Run(ctx context.Context, rc probes.RunContext) ([]*finding.Findin
 		}
 	}
 
+	// Note up front if the target is already unhealthy. Each health-
+	// gated test below re-baselines itself immediately before running,
+	// so one test's damage can't be mis-attributed to the next.
+	if pre := healthcheck(ctx, rc); !pre.OK {
+		add(preflightUnhealthy(httpBase(rc), pre))
+	}
+
 	add(testUnauthConnection(ctx, rc))
-	add(testMalformedFrames(ctx, rc))
+	add(testMalformedFrames(ctx, rc)...)
 	add(testOversizedFrames(ctx, rc))
 	add(testUnexpectedMessageTypes(ctx, rc))
 	add(testNonExistentDoc(ctx, rc))
@@ -176,14 +188,59 @@ func healthcheck(ctx context.Context, rc probes.RunContext) HealthResult {
 	return HealthResult{OK: ok, Status: resp.Status}
 }
 
-func bumpOnCrash(f *finding.Finding, hc HealthResult) *finding.Finding {
-	if f == nil || hc.OK {
+// postTestHealth checks the server after a test and reports whether a
+// failure is attributable to that test. A crash is only credited when:
+//   - the server was healthy at baseline (it wasn't already down for
+//     unrelated reasons — ambient 502, restart, prior load), AND
+//   - the test actually exercised the server (testRan), AND
+//   - the degradation persists across confirmation re-polls (not a
+//     transient blip).
+// Without these guards a target that happens to be unhealthy during the
+// scan is mis-reported as a test-induced crash on every WS sub-test.
+func postTestHealth(ctx context.Context, rc probes.RunContext, baseline HealthResult, testRan bool) (HealthResult, bool) {
+	if !baseline.OK || !testRan {
+		return healthcheck(ctx, rc), false
+	}
+	hc := healthcheck(ctx, rc)
+	if hc.OK {
+		return hc, false
+	}
+	// Confirm: a single transient non-2xx is not a crash.
+	for i := 0; i < healthConfirmPolls; i++ {
+		time.Sleep(time.Duration(healthConfirmDelayMs) * time.Millisecond)
+		retry := healthcheck(ctx, rc)
+		if retry.OK {
+			return retry, false
+		}
+		hc = retry
+	}
+	return hc, true
+}
+
+func bumpOnCrash(f *finding.Finding, hc HealthResult, crashed bool) *finding.Finding {
+	if f == nil || !crashed {
 		return f
 	}
-	note := fmt.Sprintf(" Post-test healthcheck failed (status=%d); treating as server crash.", hc.Status)
+	note := fmt.Sprintf(" Post-test healthcheck failed (status=%d) and stayed down across confirmation polls; treating as server crash.", hc.Status)
 	f.Severity = severity.Critical
 	f.Description += note
 	return f
+}
+
+// preflightUnhealthy reports that the target was already unhealthy
+// before any WS test ran, so crash-attribution was disabled for this
+// run. It is :high (operator needs to know coverage is degraded) but
+// not :critical (it is not evidence of a WS vulnerability).
+func preflightUnhealthy(target string, baseline HealthResult) *finding.Finding {
+	return mustFinding(finding.Finding{
+		Category:    finding.CategoryWebsocket,
+		Title:       "Target unhealthy before WS tests; crash-attribution disabled",
+		Severity:    severity.High,
+		Endpoint:    target + "/health",
+		Description: fmt.Sprintf("The health endpoint returned %d before any WebSocket test ran. Burst/fuzz tests still execute, but a post-test health failure cannot be blamed on them, so no crash findings are raised this run.", baseline.Status),
+		Evidence:    map[string]any{"baseline-health-status": baseline.Status},
+		Recommendation: "Re-run once the target is healthy (GET /health returns 2xx) to get reliable WS crash detection.",
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -214,60 +271,97 @@ func testUnauthConnection(ctx context.Context, rc probes.RunContext) *finding.Fi
 	})
 }
 
-func testMalformedFrames(ctx context.Context, rc probes.RunContext) *finding.Finding {
+// testMalformedFrames sends each malformed payload on its own
+// connection, with a fresh health baseline before and a sustained check
+// after, so a server crash can be pinned to the exact frame that caused
+// it rather than reported against the whole batch. On the first frame
+// that crashes the server it stops (the upstream is down; remaining
+// frames can't be tested cleanly) and records which frames went
+// untested.
+func testMalformedFrames(ctx context.Context, rc probes.RunContext) []*finding.Finding {
 	url := wsURL(rc, "", "")
 	if rc.WSDocID == "" {
-		return infoSkip("test-malformed-frames", url, "no :ws-doc-id resolved during bootstrap")
+		return []*finding.Finding{infoSkip("test-malformed-frames", url, "no :ws-doc-id resolved during bootstrap")}
 	}
-	result := sendAndWatch(ctx, rc, url, []labeledPayload{
+	frames := []labeledPayload{
 		{label: "random-bytes", data: randomBytes(64), typ: websocket.MessageBinary},
 		{label: "json-text", data: []byte(`{"type":"sync","payload":"nope"}`), typ: websocket.MessageText},
-		{label: "empty", data: []byte{}, typ: websocket.MessageBinary},
+		{label: "empty-binary", data: []byte{}, typ: websocket.MessageBinary},
+	}
+
+	var out []*finding.Finding
+	for i, fr := range frames {
+		// Fresh baseline before every frame: the prior frame may have
+		// left the server in any state.
+		frameBaseline := healthcheck(ctx, rc)
+		result := sendAndWatch(ctx, rc, url, []labeledPayload{fr})
+		hc, crashed := postTestHealth(ctx, rc, frameBaseline, result.Opened)
+
+		if crashed {
+			out = append(out, malformedCrashFinding(url, fr.label, hc))
+			if rest := frames[i+1:]; len(rest) > 0 {
+				out = append(out, malformedIndeterminate(url, labelsOf(rest)))
+			}
+			return out // server is down; stop fuzzing it.
+		}
+		if crashDetected(result) {
+			out = append(out, malformedAbnormalClose(url, fr.label, result))
+		}
+	}
+	return out
+}
+
+func labelsOf(ps []labeledPayload) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.label
+	}
+	return out
+}
+
+func malformedCrashFinding(url, frame string, hc HealthResult) *finding.Finding {
+	return mustFinding(finding.Finding{
+		Category:    finding.CategoryWebsocket,
+		Title:       "Malformed WebSocket frame crashes the server: " + frame,
+		Severity:    severity.Critical,
+		Endpoint:    url,
+		Description: fmt.Sprintf("Sending a single %q frame to the collaboration channel degraded the health endpoint to %d, sustained across confirmation polls. A single authenticated client can crash the server with one frame.", frame, hc.Status),
+		Evidence:    map[string]any{"frame": frame, "health-status": hc.Status},
+		Repro: []string{
+			"Open an authenticated WS to /collaboration/<type>:<uuid>",
+			fmt.Sprintf("Send one %q frame", frame),
+			"GET <target>/health and observe a sustained non-2xx",
+		},
+		Recommendation: "Guard frame decoding against this input (e.g. reject zero-length/short frames before the Yjs sync decoder reads the type byte) and wrap handling in try/catch so a decode error closes the connection (1003) instead of crashing the process.",
 	})
-	hc := healthcheck(ctx, rc)
-	if crashDetected(result) {
-		f := mustFinding(finding.Finding{
-			Category:    finding.CategoryWebsocket,
-			Title:       "Server closed connection with abnormal code on malformed frames",
-			Severity:    severity.Medium,
-			Endpoint:    url,
-			Description: fmt.Sprintf("Sent random bytes, a JSON text frame, and an empty frame. Server closed with code %d.", result.CloseCode),
-			Evidence: map[string]any{
-				"close-code":   result.CloseCode,
-				"close-reason": result.CloseReason,
-				"sent":         result.Sent,
-			},
-			Repro: []string{
-				"Open authenticated WS to /collaboration/<type>:<uuid>",
-				"Send 64 random bytes as a binary frame",
-				"Send a JSON-text frame",
-				"Send an empty frame",
-			},
-			Recommendation: "Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.",
-		})
-		return bumpOnCrash(f, hc)
-	}
-	if !hc.OK {
-		return mustFinding(finding.Finding{
-			Category: finding.CategoryWebsocket,
-			Title:    "Server health degraded after malformed-frame fuzzing",
-			Severity: severity.Critical,
-			Endpoint: url,
-			Description: fmt.Sprintf("After sending random/empty/JSON frames the health endpoint returned %d.", hc.Status),
-			Evidence: map[string]any{
-				"close-code": result.CloseCode,
-				"status":     hc.Status,
-				"sent":       result.Sent,
-			},
-			Repro: []string{
-				"Send malformed binary + JSON + empty frames",
-				"Then GET <target>/health",
-				"Observe non-200 status",
-			},
-			Recommendation: "Wrap frame handling in try/catch and never let parse errors propagate to the event loop.",
-		})
-	}
-	return nil
+}
+
+func malformedAbnormalClose(url, frame string, result sendWatchResult) *finding.Finding {
+	return mustFinding(finding.Finding{
+		Category:    finding.CategoryWebsocket,
+		Title:       "Server closed connection abnormally on malformed frame: " + frame,
+		Severity:    severity.Medium,
+		Endpoint:    url,
+		Description: fmt.Sprintf("A single %q frame caused the server to close with code %d. The server survived (health stayed up) but an abnormal close on malformed input suggests unvalidated frame handling.", frame, result.CloseCode),
+		Evidence: map[string]any{
+			"frame":        frame,
+			"close-code":   result.CloseCode,
+			"close-reason": result.CloseReason,
+		},
+		Recommendation: "Validate Yjs sync frames and close with 1003 (unsupported data) on schema violation.",
+	})
+}
+
+func malformedIndeterminate(url string, untested []string) *finding.Finding {
+	return mustFinding(finding.Finding{
+		Category:    finding.CategoryWebsocket,
+		Title:       "Malformed-frame tests indeterminate (server down from a prior frame)",
+		Severity:    severity.Info,
+		Endpoint:    url,
+		Description: fmt.Sprintf("The server crashed on an earlier frame and did not recover in time, so these frames were not tested: %s. Re-run once the server is healthy to test them.", strings.Join(untested, ", ")),
+		Evidence:    map[string]any{"untested-frames": untested},
+		Recommendation: "Fix the crashing frame, then re-run to cover the remaining malformed-frame cases.",
+	})
 }
 
 func testOversizedFrames(ctx context.Context, rc probes.RunContext) *finding.Finding {
@@ -283,8 +377,9 @@ func testOversizedFrames(ctx context.Context, rc probes.RunContext) *finding.Fin
 			typ:   websocket.MessageBinary,
 		})
 	}
+	baseline := healthcheck(ctx, rc)
 	result := sendAndWatch(ctx, rc, url, payloads)
-	hc := healthcheck(ctx, rc)
+	hc, crashed := postTestHealth(ctx, rc, baseline, result.Opened)
 	biggest := 0
 	for _, n := range result.Sent {
 		// Sent labels are "<n>-bytes" — pull the number out.
@@ -312,7 +407,7 @@ func testOversizedFrames(ctx context.Context, rc probes.RunContext) *finding.Fin
 			},
 			Recommendation: "Enforce maxPayload on the WebSocket server and reject with code 1009 before processing.",
 		})
-		return bumpOnCrash(f, hc)
+		return bumpOnCrash(f, hc, crashed)
 	}
 	if biggest >= mbThreshold && result.StillOpen {
 		return mustFinding(finding.Finding{
@@ -341,11 +436,12 @@ func testUnexpectedMessageTypes(ctx context.Context, rc probes.RunContext) *find
 	if rc.WSDocID == "" {
 		return infoSkip("test-unexpected-message-types", url, "no :ws-doc-id resolved during bootstrap")
 	}
+	baseline := healthcheck(ctx, rc)
 	result := sendAndWatch(ctx, rc, url, []labeledPayload{
 		{label: "text-as-binary", data: []byte("hello-from-the-fuzzer"), typ: websocket.MessageText},
 		{label: "oversized-ping", data: bytesOfSize(256), typ: websocket.MessageBinary},
 	})
-	hc := healthcheck(ctx, rc)
+	hc, crashed := postTestHealth(ctx, rc, baseline, result.Opened)
 	if crashDetected(result) {
 		f := mustFinding(finding.Finding{
 			Category:    finding.CategoryWebsocket,
@@ -363,7 +459,7 @@ func testUnexpectedMessageTypes(ctx context.Context, rc probes.RunContext) *find
 			},
 			Recommendation: "Ignore unsupported frame types or close cleanly with 1003.",
 		})
-		return bumpOnCrash(f, hc)
+		return bumpOnCrash(f, hc, crashed)
 	}
 	return mustFinding(finding.Finding{
 		Category:    finding.CategoryWebsocket,
@@ -417,12 +513,13 @@ func testConnectionBurst(ctx context.Context, rc probes.RunContext) *finding.Fin
 	if rc.WSDocID == "" {
 		return infoSkip("test-ws-connection-burst", url, "no :ws-doc-id resolved during bootstrap")
 	}
+	baseline := healthcheck(ctx, rc)
 	conns := burstConnect(ctx, rc, url, connBurstCount)
 	time.Sleep(time.Duration(settleMs) * time.Millisecond)
-	hc := healthcheck(ctx, rc)
-	for _, c := range conns {
-		closeQuietly(c.Conn)
-	}
+	// Count while the burst connections are still open, then probe
+	// health (also while open), then close. crash attribution requires
+	// at least one connection to have actually opened — if every upgrade
+	// was rejected, the burst never reached the upstream.
 	rejected, opened, stillOpen := 0, 0, 0
 	codes := map[int]int{}
 	statuses := map[int]int{}
@@ -440,6 +537,10 @@ func testConnectionBurst(ctx context.Context, rc probes.RunContext) *finding.Fin
 			statuses[c.HTTPStatus]++
 		}
 	}
+	hc, crashed := postTestHealth(ctx, rc, baseline, opened > 0)
+	for _, c := range conns {
+		closeQuietly(c.Conn)
+	}
 	evidence := map[string]any{
 		"attempted":     connBurstCount,
 		"opened":        opened,
@@ -448,7 +549,7 @@ func testConnectionBurst(ctx context.Context, rc probes.RunContext) *finding.Fin
 		"close-codes":   codes,
 		"http-statuses": statuses,
 	}
-	if !hc.OK {
+	if crashed {
 		evidence["health-status"] = hc.Status
 		return mustFinding(finding.Finding{
 			Category: finding.CategoryWebsocket,
@@ -496,8 +597,12 @@ func testMessageBurst(ctx context.Context, rc probes.RunContext) *finding.Findin
 	if rc.WSDocID == "" {
 		return infoSkip("test-ws-message-burst", url, "no :ws-doc-id resolved during bootstrap")
 	}
+	baseline := healthcheck(ctx, rc)
 	result := messageBurst(ctx, rc, url)
-	hc := healthcheck(ctx, rc)
+	// Only attributable if the connection opened and frames actually
+	// went out — a burst that sent zero frames cannot have crashed
+	// anything.
+	hc, crashed := postTestHealth(ctx, rc, baseline, result.Opened && result.SendsAttempted > 0)
 	evidence := map[string]any{
 		"opened":           result.Opened,
 		"still-open":       result.StillOpen,
@@ -506,7 +611,7 @@ func testMessageBurst(ctx context.Context, rc probes.RunContext) *finding.Findin
 		"close-reason":     result.CloseReason,
 		"sends-attempted":  result.SendsAttempted,
 	}
-	if !hc.OK {
+	if crashed {
 		evidence["health-status"] = hc.Status
 		return mustFinding(finding.Finding{
 			Category: finding.CategoryWebsocket,
@@ -778,6 +883,21 @@ func randomBytes(n int) []byte {
 	out := make([]byte, n)
 	_, _ = rand.Read(out)
 	return out
+}
+
+// suiteSkip reports that the entire WS test-suite was skipped for want
+// of a session. Unlike infoSkip (which marks benign per-sub-test skips
+// such as a missing seeded doc), this is :high because it means the
+// whole authenticated WebSocket surface went untested.
+func suiteSkip(url string) *finding.Finding {
+	return mustFinding(finding.Finding{
+		Category:    finding.CategoryWebsocket,
+		Title:       "Authenticated coverage lost: WS test-suite skipped (no session cookie)",
+		Severity:    severity.High,
+		Endpoint:    url,
+		Description: "No shared session cookie was available, so every WebSocket frame-validation, burst, and fuzzing test was skipped. The authenticated WS surface went entirely untested.",
+		Recommendation: "Provide valid --login so the runner can bootstrap a session and seed a wiki doc for the WS tests.",
+	})
 }
 
 func infoSkip(testName, url, reason string) *finding.Finding {
