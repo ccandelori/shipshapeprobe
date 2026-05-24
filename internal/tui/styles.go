@@ -166,3 +166,28 @@ var selectionStyle = lipgloss.NewStyle().
 var selectionBarStyle = lipgloss.NewStyle().
 	Foreground(palette.Mauve).
 	Background(palette.Surface1)
+
+// critRowBg is a dark red-plum surface used to wash an entire critical
+// finding row so the worst findings dominate the list at a glance. It's
+// distinct from Surface1 (the selection background) and dark enough that
+// bright text and the red severity pill both read on top of it.
+var critRowBg = lipgloss.Color("#45293a")
+
+// severityTitleStyle drives how much visual weight a non-critical,
+// non-selected list row carries. High stays bold and warm; medium reads
+// normally; low and info recede so the eye lands on what matters.
+// Critical rows are handled separately (full-row wash), not here.
+func severityTitleStyle(l severity.Level) lipgloss.Style {
+	switch l {
+	case severity.High:
+		return lipgloss.NewStyle().Foreground(palette.Peach).Bold(true)
+	case severity.Medium:
+		return lipgloss.NewStyle().Foreground(palette.Subtext1)
+	case severity.Low:
+		return lipgloss.NewStyle().Foreground(palette.Subtext0)
+	case severity.Info:
+		return lipgloss.NewStyle().Foreground(palette.Overlay0)
+	default:
+		return lipgloss.NewStyle().Foreground(palette.Subtext0)
+	}
+}

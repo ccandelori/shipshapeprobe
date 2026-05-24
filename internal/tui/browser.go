@@ -42,6 +42,7 @@ type browserModel struct {
 	cursor       int
 	detailScroll int // top line of the detail viewport
 	searching    bool
+	showHelp     bool
 	searchIn     textinput.Model
 	flashMsg     string
 	width        int
@@ -90,7 +91,21 @@ func (b *browserModel) Update(msg tea.Msg) (*browserModel, tea.Cmd) {
 			b.searchIn, cmd = b.searchIn.Update(msg)
 			return b, cmd
 		}
+		// Help overlay swallows input; any of ? / esc / q dismisses it
+		// (ctrl+c still quits the program).
+		if b.showHelp {
+			switch msg.String() {
+			case "ctrl+c":
+				return b, func() tea.Msg { return browserActionMsg{Action: "quit"} }
+			case "?", "esc", "q", "enter", " ":
+				b.showHelp = false
+			}
+			return b, nil
+		}
 		switch msg.String() {
+		case "?":
+			b.showHelp = true
+			return b, nil
 		case "q", "ctrl+c":
 			return b, func() tea.Msg { return browserActionMsg{Action: "quit"} }
 		case "R":
@@ -270,6 +285,10 @@ func (b *browserModel) View() string {
 		height = 12
 	}
 
+	if b.showHelp {
+		return b.renderHelp(width)
+	}
+
 	listW := width / 2
 	if listW < 30 {
 		listW = 30
@@ -296,10 +315,27 @@ func (b *browserModel) View() string {
 }
 
 func (b *browserModel) renderHeader(width int) string {
-	left := titleStyle.Render(" shipshapesec ")
+	// The logotype bar takes on the worst severity currently in view, so
+	// landing on the results screen reads its temperature instantly.
+	worst := severity.Max(severityLevels(b.visible))
+	titleBg := palette.Lavender
+	switch worst {
+	case severity.Critical:
+		titleBg = palette.Red
+	case severity.High:
+		titleBg = palette.Peach
+	}
+	left := lipgloss.NewStyle().
+		Bold(true).Foreground(palette.Crust).Background(titleBg).Padding(0, 1).
+		Render(" shipshapesec ")
 	counter := lipgloss.NewStyle().Foreground(palette.Subtext0).Render(
 		fmt.Sprintf("%d / %d findings", len(b.visible), len(b.findings)))
 	row1 := left + "  " + counter
+	if worst == severity.Critical || worst == severity.High {
+		marker := lipgloss.NewStyle().Foreground(titleBg).Bold(true).
+			Render("▲ " + strings.ToUpper(string(worst)) + " PRESENT")
+		row1 += "  " + marker
+	}
 
 	chips := []string{
 		chip("severity", sevFilterText(b.filterSev)),
@@ -314,17 +350,14 @@ func (b *browserModel) renderHeader(width int) string {
 }
 
 func (b *browserModel) renderFooter(width int) string {
+	// Only the highest-frequency actions live here; the full keymap is
+	// behind ? so the footer stays readable on narrow terminals.
 	help := keyHints(
 		[2]string{"jk", "nav"},
-		[2]string{"pgup/pgdn", "scroll detail"},
-		[2]string{"s", "sev"},
-		[2]string{"c", "cat"},
 		[2]string{"/", "search"},
-		[2]string{"y", "copy curl"},
-		[2]string{"o", "open"},
-		[2]string{"r", "rerun probe"},
-		[2]string{"R", "rerun-all"},
-		[2]string{"b", "back"},
+		[2]string{"s", "sev"},
+		[2]string{"y", "copy"},
+		[2]string{"?", "help"},
 		[2]string{"q", "quit"},
 	)
 	if b.flashMsg != "" {
@@ -338,6 +371,59 @@ func (b *browserModel) renderFooter(width int) string {
 	}
 	_ = width
 	return help
+}
+
+// helpRow renders a left-aligned key column followed by its description.
+func helpRow(key, desc string) string {
+	k := lipgloss.NewStyle().Foreground(palette.Mauve).Bold(true).Render(padToRunes(key, 16))
+	d := lipgloss.NewStyle().Foreground(palette.Subtext1).Render(desc)
+	return "  " + k + d
+}
+
+// probeRow renders a probe name + one-line scope for the glossary.
+func probeRow(name, scope string) string {
+	n := lipgloss.NewStyle().Foreground(palette.Green).Render(padToRunes(name, 16))
+	s := lipgloss.NewStyle().Foreground(palette.Subtext0).Render(scope)
+	return "  " + n + s
+}
+
+// renderHelp is the full-screen keymap + probe glossary shown on ?.
+// It documents every binding (including the ones too numerous for the
+// footer) and what each probe category actually checks.
+func (b *browserModel) renderHelp(width int) string {
+	var b2 strings.Builder
+	b2.WriteString(renderTitleBar("shipshapesec", "keys & probes") + "\n\n")
+
+	b2.WriteString(sectionLabel.Render("NAVIGATION") + "\n")
+	b2.WriteString(helpRow("j / k", "move selection up / down") + "\n")
+	b2.WriteString(helpRow("pgdn / pgup", "scroll detail pane (space = page down)") + "\n")
+	b2.WriteString(helpRow("ctrl+d / ctrl+u", "half-page scroll detail") + "\n")
+	b2.WriteString(helpRow("g / G", "jump detail to top / bottom") + "\n\n")
+
+	b2.WriteString(sectionLabel.Render("FILTER") + "\n")
+	b2.WriteString(helpRow("s", "cycle severity filter") + "\n")
+	b2.WriteString(helpRow("c", "cycle category filter") + "\n")
+	b2.WriteString(helpRow("/", "search title / description / endpoint") + "\n\n")
+
+	b2.WriteString(sectionLabel.Render("ACTIONS") + "\n")
+	b2.WriteString(helpRow("y", "copy a curl reproducing the selected finding") + "\n")
+	b2.WriteString(helpRow("o", "open the finding's source in $EDITOR") + "\n")
+	b2.WriteString(helpRow("r", "re-run the probe for the selected finding") + "\n")
+	b2.WriteString(helpRow("R", "re-run all probes") + "\n")
+	b2.WriteString(helpRow("b", "back to the config screen") + "\n")
+	b2.WriteString(helpRow("q", "quit") + "\n\n")
+
+	b2.WriteString(sectionLabel.Render("PROBES") + "\n")
+	b2.WriteString(probeRow("auth", "token entropy, cookie expiry, IDOR, privesc, unauth routes") + "\n")
+	b2.WriteString(probeRow("websocket", "frame validation, connection/message bursts, crash fuzzing") + "\n")
+	b2.WriteString(probeRow("input", "reflected/stored XSS, SQLi, path traversal (authed)") + "\n")
+	b2.WriteString(probeRow("deps", "known-vulnerable dependencies (npm + go advisories)") + "\n")
+	b2.WriteString(probeRow("static-review", "CORS, CSP/headers, secret scan, rate-limit, verbose errors") + "\n\n")
+
+	b2.WriteString(keyHints([2]string{"?", "close"}, [2]string{"esc", "close"}))
+
+	box := focusedBorderStyle.Width(min(width-2, 78))
+	return box.Render(b2.String())
 }
 
 func (b *browserModel) renderList(listW, listH int) string {
@@ -395,13 +481,33 @@ func renderListRow(f *finding.Finding, width int, selected bool) string {
 	title = truncateRunes(title, avail)
 	titlePadded := padRunes(title, avail)
 
-	var bar, body string
-	if selected {
+	crit := f.Severity == severity.Critical
+
+	// Left bar doubles as the selection cursor (mauve) and, for an
+	// unselected critical, a red edge so the row still reads hot.
+	bar := "  "
+	switch {
+	case selected && crit:
+		bar = lipgloss.NewStyle().Foreground(palette.Mauve).Background(critRowBg).Render("▌ ")
+	case selected:
 		bar = selectionBarStyle.Render("▌ ")
+	case crit:
+		bar = lipgloss.NewStyle().Foreground(palette.Red).Background(critRowBg).Render("▌ ")
+	}
+
+	// Body weighting: critical washes the whole row regardless of
+	// selection; otherwise selection wins; otherwise severity sets the
+	// text weight so lower severities recede.
+	var body string
+	switch {
+	case crit:
+		body = badge + lipgloss.NewStyle().
+			Background(critRowBg).Foreground(palette.Text).Bold(true).
+			Render(" "+titlePadded)
+	case selected:
 		body = badge + selectionStyle.Render(" "+titlePadded)
-	} else {
-		bar = "  "
-		body = badge + " " + subtleStyle.Render(titlePadded)
+	default:
+		body = badge + " " + severityTitleStyle(f.Severity).Render(titlePadded)
 	}
 	return bar + body
 }
