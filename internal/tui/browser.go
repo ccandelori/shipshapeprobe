@@ -489,9 +489,9 @@ func renderListRow(f *finding.Finding, width int, selected bool) string {
 	bar := "  "
 	switch {
 	case selected && crit:
-		bar = lipgloss.NewStyle().Foreground(accent).Background(critRowBg).Render("▸ ")
+		bar = lipgloss.NewStyle().Foreground(accent).Background(critRowBg).Render("► ")
 	case selected:
-		bar = selectionBarStyle.Render("▸ ")
+		bar = selectionBarStyle.Render("► ")
 	case crit:
 		bar = lipgloss.NewStyle().Foreground(palette.Red).Background(critRowBg).Render("▌ ")
 	}
