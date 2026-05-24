@@ -61,6 +61,15 @@ func ResolveAdminCreds(cfg config.Config) Credentials {
 	return DefaultAdminCreds
 }
 
+// AdminLoginProvided reports whether the run supplied explicit admin
+// credentials via --login. When false, the scan falls back to the
+// built-in seed creds, which callers surface loudly (a non-dev target
+// won't have dev@ship.local seeded).
+func AdminLoginProvided(cfg config.Config) bool {
+	_, ok := ParseLoginFlag(cfg.Login)
+	return ok
+}
+
 // ResolveNonAdminCreds returns the non-admin creds for a run.
 func ResolveNonAdminCreds(cfg config.Config) Credentials {
 	if c, ok := ParseLoginFlag(cfg.NonAdminLogin); ok {
@@ -124,13 +133,14 @@ func Login(ctx context.Context, doer httpclient.Doer, target string, creds Crede
 		TimeoutMs: 5000,
 	})
 
+	// Read the session cookie from the raw Set-Cookie response, not the
+	// jar: jar.Cookies() strips Max-Age/Expires, which the expiry
+	// analysis depends on.
 	var tokenCookie *http.Cookie
-	if u, err := url.Parse(target); err == nil {
-		for _, c := range jar.Cookies(u) {
-			if c.Name == "session_id" {
-				tokenCookie = c
-				break
-			}
+	for _, c := range resp.Cookies {
+		if c.Name == "session_id" {
+			tokenCookie = c
+			break
 		}
 	}
 

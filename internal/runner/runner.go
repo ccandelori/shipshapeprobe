@@ -83,6 +83,11 @@ func RunHeadless(ctx context.Context, opts HeadlessOptions) (Result, error) {
 		HTTP: httpDoer,
 	}
 	if opts.Cfg.Target != "" {
+		if !auth.AdminLoginProvided(opts.Cfg) {
+			logger.Warn("bootstrap.using_default_creds",
+				"email", auth.DefaultAdminCreds.Email,
+				"hint", "pass --login email:password to scan as a specific account")
+		}
 		logger.Debug("bootstrap.admin.start", "target", opts.Cfg.Target)
 		admin := auth.BootstrapAdmin(ctx, httpDoer, opts.Cfg)
 		if admin.Err != nil {

@@ -109,8 +109,8 @@ func TestRunSkipsWithoutSession(t *testing.T) {
 	if len(out) == 0 {
 		t.Fatal("expected at least the bootstrap-skip finding")
 	}
-	if out[0].Severity != severity.Info {
-		t.Errorf("first finding should be info skip; got %q", out[0].Severity)
+	if out[0].Severity != severity.High {
+		t.Errorf("first finding should be the :high coverage-loss skip; got %q", out[0].Severity)
 	}
 }
 

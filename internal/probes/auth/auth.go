@@ -36,12 +36,16 @@ func init() { probes.Register(Probe{}) }
 func (p Probe) Run(ctx context.Context, rc probes.RunContext) ([]*finding.Finding, error) {
 	target := rc.Cfg.Target
 	creds := ResolveAdminCreds(rc.Cfg)
+	usedDefaultCreds := !AdminLoginProvided(rc.Cfg)
 	login := Login(ctx, rc.HTTP, target, creds)
 	if !login.OK {
-		return []*finding.Finding{bootstrapFinding(target, loginFailureReason(login))}, nil
+		return []*finding.Finding{bootstrapFinding(target, loginFailureReason(login), usedDefaultCreds)}, nil
 	}
 
 	var out []*finding.Finding
+	if usedDefaultCreds {
+		out = append(out, defaultCredsFinding(target, creds.Email))
+	}
 	tokenValue := ""
 	if login.TokenCookie != nil {
 		tokenValue = login.TokenCookie.Value
@@ -386,19 +390,54 @@ func privescSkipFinding(target string) *finding.Finding {
 // ---------------------------------------------------------------------------
 // Helpers
 
-func bootstrapFinding(target, reason string) *finding.Finding {
+// bootstrapFinding reports a failed login as a coverage-loss event,
+// not a target vulnerability: the entire authenticated surface (token,
+// expiry, IDOR, privilege-escalation) goes untested. It is :high so the
+// exit code reflects that the scan did not run what the operator asked
+// for. usedDefault notes whether the failure was against the built-in
+// seed creds (no --login given).
+func bootstrapFinding(target, reason string, usedDefault bool) *finding.Finding {
+	credNote := "the supplied --login credentials"
+	if usedDefault {
+		credNote = "the built-in seed credentials (--login was not provided)"
+	}
 	return finding.MustNew(finding.Finding{
 		Category: finding.CategoryAuth,
-		Title:    "auth probe could not bootstrap a session",
-		Severity: severity.Info,
+		Title:    "Authenticated coverage lost: auth probe could not bootstrap a session",
+		Severity: severity.High,
 		Endpoint: "/api/auth/login",
-		Description: fmt.Sprintf("Auth probe failed to log in against %s. Provide --login email:password or seed dev@ship.local. Reason: %s",
-			target, reason),
+		Description: fmt.Sprintf("Login to %s failed with %s, so every authenticated test "+
+			"(token entropy, cookie expiry, IDOR, privilege-escalation) was skipped. "+
+			"The scan covered only the unauthenticated surface. Reason: %s",
+			target, credNote, reason),
 		Repro: []string{
 			"POST " + target + "/api/auth/login",
 			"Inspect the response body for the failure reason",
 		},
-		Recommendation: "Re-run with --login or run `pnpm db:seed` against the target.",
+		Recommendation: "Re-run with valid --login email:password, or seed the target (e.g. `pnpm db:seed`) so the configured user exists.",
+	})
+}
+
+// defaultCredsFinding fires when login succeeded but only because the
+// scan fell back to built-in seed creds (no --login). It is :high so the
+// operator can't mistake a seed-account scan for one against the account
+// they meant to test — a non-dev target that happens to have dev@ship.local
+// seeded would otherwise scan silently as the wrong principal.
+func defaultCredsFinding(target, email string) *finding.Finding {
+	return finding.MustNew(finding.Finding{
+		Category: finding.CategoryAuth,
+		Title:    "Scan authenticated with built-in seed credentials",
+		Severity: severity.High,
+		Endpoint: "/api/auth/login",
+		Description: fmt.Sprintf("No --login was provided, so the scan logged into %s as the "+
+			"built-in seed user %q. All authenticated findings reflect that account's "+
+			"privileges, not necessarily the principal you intended to test.",
+			target, email),
+		Repro: []string{
+			"Run scan without --login",
+			"Observe login proceeds against built-in seed credentials",
+		},
+		Recommendation: "Pass --login email:password to scan as a specific account, or accept this finding if the seed user is the intended principal.",
 	})
 }
 

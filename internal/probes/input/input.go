@@ -44,8 +44,8 @@ func (p Probe) Run(ctx context.Context, rc probes.RunContext) ([]*finding.Findin
 func bootstrapSkip(target string) *finding.Finding {
 	return finding.MustNew(finding.Finding{
 		Category: finding.CategoryInput,
-		Title:    "input probe could not bootstrap a session - write-tests skipped",
-		Severity: severity.Info,
+		Title:    "Authenticated coverage lost: input probe could not bootstrap a session",
+		Severity: severity.High,
 		Endpoint: "/api/auth/login",
 		Description: fmt.Sprintf(
 			"Input probe could not authenticate against %s. Stored-XSS and length probes were "+

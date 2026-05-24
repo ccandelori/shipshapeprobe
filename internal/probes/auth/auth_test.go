@@ -120,6 +120,41 @@ func TestLoginPopulatesSessionAndCSRF(t *testing.T) {
 	}
 }
 
+func TestLoginPreservesCookieAttributes(t *testing.T) {
+	// Regression for the false-positive expiry bug: TokenCookie must
+	// carry Max-Age/Expires from the Set-Cookie header. Reading it from
+	// the cookie jar instead strips every attribute, making
+	// tokenExpiryFindings report "missing expiry" on every target.
+	srv := loginServer(t, loginServerOpts{
+		setCookie:    true,
+		cookieValue:  "tok-xyz",
+		cookieMaxAge: 900,
+	})
+	defer srv.Close()
+
+	r := Login(context.Background(), httpclient.New(), srv.URL, DefaultAdminCreds)
+	if r.TokenCookie == nil {
+		t.Fatal("TokenCookie nil")
+	}
+	if r.TokenCookie.MaxAge != 900 {
+		t.Errorf("TokenCookie.MaxAge = %d; want 900 (attrs must survive, not be stripped by the jar)", r.TokenCookie.MaxAge)
+	}
+}
+
+func TestTokenExpiryFindingsRespectsMaxAge(t *testing.T) {
+	// A cookie with a sane Max-Age yields no expiry finding...
+	c := &http.Cookie{Name: "session_id", Value: "x", MaxAge: 900}
+	if got := tokenExpiryFindings("http://t", c, "x"); len(got) != 0 {
+		t.Errorf("expected no expiry finding for a 900s cookie; got %d", len(got))
+	}
+	// ...while a cookie with no expiry attributes is flagged.
+	c2 := &http.Cookie{Name: "session_id", Value: "x"}
+	got := tokenExpiryFindings("http://t", c2, "x")
+	if len(got) != 1 || !strings.Contains(got[0].Title, "missing expiry") {
+		t.Errorf("expected one missing-expiry finding; got %v", got)
+	}
+}
+
 func TestLoginFailureFlagsOK(t *testing.T) {
 	srv := loginServer(t, loginServerOpts{
 		loginStatus: 401,
@@ -159,7 +194,7 @@ func TestBootstrapAdmin(t *testing.T) {
 	}
 }
 
-func TestRunBootstrapFailureEmitsInfo(t *testing.T) {
+func TestRunBootstrapFailureEmitsHigh(t *testing.T) {
 	// Server returns 401 on login.
 	srv := loginServer(t, loginServerOpts{
 		loginStatus: 401,
@@ -175,10 +210,10 @@ func TestRunBootstrapFailureEmitsInfo(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(got) != 1 {
-		t.Fatalf("expected exactly 1 :info finding; got %d", len(got))
+		t.Fatalf("expected exactly 1 coverage-loss finding; got %d", len(got))
 	}
-	if got[0].Severity != severity.Info {
-		t.Errorf("severity = %q; want info", got[0].Severity)
+	if got[0].Severity != severity.High {
+		t.Errorf("severity = %q; want high (lost authenticated coverage)", got[0].Severity)
 	}
 	if !strings.Contains(got[0].Title, "could not bootstrap") {
 		t.Errorf("title = %q", got[0].Title)

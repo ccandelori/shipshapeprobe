@@ -108,6 +108,17 @@ Subcommands:
 | `--headless` | off | Skip the TUI; stream findings to stdout |
 | `--no-suppress` | off | Ignore the suppression baseline for this run |
 
+**Credentials.** Always pass `--login` (and `--non-admin-login` for the
+privilege-escalation probe). When omitted, the scan falls back to the
+built-in seed creds (`dev@ship.local:admin123`) — convenient against a
+fresh dev seed, but it logs a `bootstrap.using_default_creds` warning
+and emits a `:high` *"Scan authenticated with built-in seed
+credentials"* finding so you can't mistake a seed-account scan for one
+against the principal you meant to test. If login fails entirely
+(wrong creds, seed user absent), the whole authenticated surface goes
+untested and you get a `:high` *"Authenticated coverage lost"* finding
+(exit ≥ 3) rather than a silent pass.
+
 Precedence (lowest to highest): built-in defaults → `~/.shipshapesec.json`
 (or `$SHIPSHAPESEC_CONFIG`) → command-line flags.
 
@@ -332,7 +343,7 @@ admin user creation, no payment / external-service calls.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `auth probe could not bootstrap a session` :info finding | Target not running, wrong port, or login creds invalid. Verify `curl <target>/api/health`. |
+| `Authenticated coverage lost: auth probe could not bootstrap a session` :high finding (exit ≥ 3) | Target not running, wrong port, or login creds invalid. Verify `curl <target>/api/health` and that the login creds work. |
 | `deps probe: Ship workspace not found` | `--ship-dir` doesn't exist. Point at a real checkout. |
 | `Dependency audit could not run` | `pnpm` / `npm` / `yarn` not installed where shipshapesec runs. |
 | WebSocket sub-tests show `Skipped … (no seeded wiki doc)` | Bootstrap couldn't `POST /api/documents`. Check admin permissions and CSRF middleware. |

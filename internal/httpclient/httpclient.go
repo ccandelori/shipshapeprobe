@@ -59,7 +59,12 @@ type Response struct {
 	Headers    map[string]string
 	Body       string
 	DurationMs int64
-	Err        error
+	// Cookies are the Set-Cookie cookies from this response with all
+	// attributes (Max-Age, Expires, HttpOnly, SameSite) preserved.
+	// Read these instead of a CookieJar when attributes matter: a
+	// jar's Cookies() returns only Name+Value.
+	Cookies []*http.Cookie
+	Err     error
 }
 
 // Doer is implemented by anything that executes one Request. Probes
@@ -184,6 +189,7 @@ func (c *Client) Do(ctx context.Context, r Request) Response {
 		return out
 	}
 	defer func() { _ = resp.Body.Close() }()
+	out.Cookies = resp.Cookies()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
