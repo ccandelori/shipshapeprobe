@@ -24,6 +24,7 @@ type dashboardModel struct {
 	probes    []probes.Probe
 	state     map[finding.Category]string // pending, running, done, error, skipped
 	count     map[finding.Category]int
+	errs      map[finding.Category]string // reason, set when state == "error"
 	findings  []*finding.Finding
 	startedAt time.Time
 	tickN     int
@@ -40,6 +41,7 @@ func newDashboard(cfg config.Config, doer httpclient.Doer, ps []probes.Probe) *d
 		probes:    ps,
 		state:     state,
 		count:     map[finding.Category]int{},
+		errs:      map[finding.Category]string{},
 		startedAt: time.Now(),
 	}
 }
@@ -112,6 +114,7 @@ func (m *dashboardModel) Update(msg tea.Msg) (*dashboardModel, tea.Cmd) {
 	case probeDoneMsg:
 		if msg.Err != nil {
 			m.state[msg.Category] = "error"
+			m.errs[msg.Category] = msg.Err.Error()
 		} else {
 			m.state[msg.Category] = "done"
 		}
@@ -205,7 +208,15 @@ func (m *dashboardModel) renderProbeRow(cat finding.Category) string {
 	switch state {
 	case "running":
 		tail = subtleStyle.Render("running…")
-	case "done", "error", "skipped":
+	case "error":
+		// Surface why the probe failed, not just the ✗.
+		reason := m.errs[cat]
+		if reason == "" {
+			reason = "failed"
+		}
+		tail = lipgloss.NewStyle().Foreground(palette.Red).
+			Render("error: " + truncateRunes(reason, 60))
+	case "done", "skipped":
 		if count > 0 {
 			noun := "findings"
 			if count == 1 {

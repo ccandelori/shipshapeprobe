@@ -10,6 +10,7 @@ import (
 
 	"shipshapesec/internal/config"
 	"shipshapesec/internal/finding"
+	"shipshapesec/internal/probes/auth"
 )
 
 // pickerModel is the pre-run config form. Fields layout vertically;
@@ -110,6 +111,10 @@ func (m *pickerModel) Update(msg tea.Msg) (*pickerModel, tea.Cmd) {
 			}
 		case "enter":
 			if m.onStart() {
+				if errs := m.fieldErrors(); len(errs) > 0 {
+					m.focusFirstInvalid(errs)
+					return m, nil
+				}
 				return m, func() tea.Msg { return pickerSubmitMsg{Config: m.build()} }
 			}
 			if m.onQuit() {
@@ -146,6 +151,50 @@ func (m *pickerModel) onCheckbox() bool {
 
 func (m *pickerModel) onStart() bool {
 	return m.focusIdx == len(m.inputs)+len(m.probeCats)
+}
+
+// fieldErrors returns per-field validation messages keyed by field key.
+// Empty map means the config is launchable. Target is required; the two
+// login fields, when filled, must parse as email:password.
+func (m *pickerModel) fieldErrors() map[string]string {
+	errs := map[string]string{}
+	vals := map[string]string{}
+	for i, d := range pickerFieldDefs {
+		vals[d.key] = m.inputs[i].Value()
+	}
+	target := strings.TrimSpace(vals["target"])
+	if target == "" {
+		target = strings.TrimSpace(m.cfg.Target)
+	}
+	if target == "" {
+		errs["target"] = "required"
+	}
+	for _, k := range []string{"login", "non-admin-login"} {
+		if v := strings.TrimSpace(vals[k]); v != "" {
+			if _, ok := auth.ParseLoginFlag(v); !ok {
+				errs[k] = "want email:password"
+			}
+		}
+	}
+	return errs
+}
+
+// focusFirstInvalid moves focus to the first field with a validation
+// error so the user lands on what they need to fix.
+func (m *pickerModel) focusFirstInvalid(errs map[string]string) {
+	for i, d := range pickerFieldDefs {
+		if _, bad := errs[d.key]; bad {
+			m.focusIdx = i
+			for j := range m.inputs {
+				if j == i {
+					m.inputs[j].Focus()
+				} else {
+					m.inputs[j].Blur()
+				}
+			}
+			return
+		}
+	}
 }
 
 func (m *pickerModel) onQuit() bool {
@@ -192,9 +241,11 @@ func (m *pickerModel) View() string {
 	var b strings.Builder
 	b.WriteString(renderTitleBar("shipshapesec", "configure the run before launching") + "\n\n")
 
+	errs := m.fieldErrors()
+
 	// Text fields
 	for i, d := range pickerFieldDefs {
-		b.WriteString(m.renderField(i, d.label) + "\n")
+		b.WriteString(m.renderField(i, d.label, errs[d.key]) + "\n")
 	}
 
 	b.WriteString("\n")
@@ -205,11 +256,16 @@ func (m *pickerModel) View() string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(m.renderButtons() + "\n\n")
+	b.WriteString(m.renderButtons(len(errs) > 0) + "\n\n")
 
-	b.WriteString(helpStyle.Render(
-		"Defaults pre-filled from CLI flags + ~/.shipshapesec.json · " +
-			"credentials are not persisted") + "\n")
+	if len(errs) > 0 {
+		b.WriteString(lipgloss.NewStyle().Foreground(palette.Red).
+			Render("Fix the highlighted field(s) to start.") + "\n")
+	} else {
+		b.WriteString(helpStyle.Render(
+			"Defaults pre-filled from CLI flags + ~/.shipshapesec.json · "+
+				"credentials are not persisted") + "\n")
+	}
 	b.WriteString("\n" + keyHints(
 		[2]string{"tab", "move"},
 		[2]string{"space", "toggle"},
@@ -219,27 +275,34 @@ func (m *pickerModel) View() string {
 	return b.String()
 }
 
-func (m *pickerModel) renderField(idx int, label string) string {
+func (m *pickerModel) renderField(idx int, label, errMsg string) string {
 	focused := idx == m.focusIdx
+	invalid := errMsg != ""
 	bar := " "
 	if focused {
-		bar = lipgloss.NewStyle().Foreground(accent).Render("▎")
+		barColor := accent
+		if invalid {
+			barColor = palette.Red
+		}
+		bar = lipgloss.NewStyle().Foreground(barColor).Render("▎")
 	}
 	labelText := padToRunes(label, 34)
-	if focused {
-		labelText = lipgloss.NewStyle().
-			Foreground(accent).
-			Bold(true).
-			Render(labelText)
-	} else {
-		labelText = lipgloss.NewStyle().
-			Foreground(palette.Subtext1).
-			Render(labelText)
+	switch {
+	case invalid:
+		labelText = lipgloss.NewStyle().Foreground(palette.Red).Render(labelText)
+	case focused:
+		labelText = lipgloss.NewStyle().Foreground(accent).Bold(true).Render(labelText)
+	default:
+		labelText = lipgloss.NewStyle().Foreground(palette.Subtext1).Render(labelText)
 	}
 	// Render the textinput inline; the left ▎ bar is the focus
 	// indicator, no border needed.
 	input := m.inputs[idx].View()
-	return bar + " " + labelText + " " + input
+	row := bar + " " + labelText + " " + input
+	if invalid {
+		row += "  " + lipgloss.NewStyle().Foreground(palette.Red).Render("‹ "+errMsg)
+	}
+	return row
 }
 
 // padToRunes returns s right-padded with spaces so its visible width
@@ -276,10 +339,15 @@ func (m *pickerModel) renderProbeRow(absIdx, _ int, cat finding.Category) string
 	return bar + "   " + box + "  " + name
 }
 
-func (m *pickerModel) renderButtons() string {
+func (m *pickerModel) renderButtons(blocked bool) string {
 	startBg := palette.Surface1
 	startFg := palette.Subtext0
-	if m.onStart() {
+	switch {
+	case blocked:
+		// Config is invalid: render Start as plainly disabled.
+		startBg = palette.Surface0
+		startFg = palette.Overlay0
+	case m.onStart():
 		startBg = palette.Green
 		startFg = palette.Crust
 	}
