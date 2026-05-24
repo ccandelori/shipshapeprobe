@@ -483,14 +483,15 @@ func renderListRow(f *finding.Finding, width int, selected bool) string {
 
 	crit := f.Severity == severity.Critical
 
-	// Left bar doubles as the selection cursor (mauve) and, for an
-	// unselected critical, a red edge so the row still reads hot.
+	// Left gutter: an arrow points at the selected row (the highlight
+	// carries the rest); an unselected critical keeps a red edge so the
+	// row still reads hot.
 	bar := "  "
 	switch {
 	case selected && crit:
-		bar = lipgloss.NewStyle().Foreground(accent).Background(critRowBg).Render("▌ ")
+		bar = lipgloss.NewStyle().Foreground(accent).Background(critRowBg).Render("▸ ")
 	case selected:
-		bar = selectionBarStyle.Render("▌ ")
+		bar = selectionBarStyle.Render("▸ ")
 	case crit:
 		bar = lipgloss.NewStyle().Foreground(palette.Red).Background(critRowBg).Render("▌ ")
 	}
