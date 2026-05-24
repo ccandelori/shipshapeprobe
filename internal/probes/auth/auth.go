@@ -39,12 +39,12 @@ func (p Probe) Run(ctx context.Context, rc probes.RunContext) ([]*finding.Findin
 	usedDefaultCreds := !AdminLoginProvided(rc.Cfg)
 	login := Login(ctx, rc.HTTP, target, creds)
 	if !login.OK {
-		return []*finding.Finding{bootstrapFinding(target, loginFailureReason(login), usedDefaultCreds)}, nil
+		return appendValid(nil, bootstrapFinding(target, loginFailureReason(login), usedDefaultCreds)), nil
 	}
 
 	var out []*finding.Finding
 	if usedDefaultCreds {
-		out = append(out, defaultCredsFinding(target, creds.Email))
+		out = appendValid(out, defaultCredsFinding(target, creds.Email))
 	}
 	tokenValue := ""
 	if login.TokenCookie != nil {
@@ -141,25 +141,30 @@ func weakTokenFindings(target, tokenValue string) []*finding.Finding {
 
 // cookieLifetimeSeconds returns the cookie's remaining lifetime in
 // seconds, or -1 when neither Max-Age nor Expires is set / parseable.
-func cookieLifetimeSeconds(c *http.Cookie) int {
+// cookieLifetimeSeconds returns the cookie's remaining lifetime in
+// seconds and whether it carries an expiry attribute at all. A cookie
+// with Max-Age<0 or a past Expires *has* an expiry (it's a delete /
+// already-expired signal), so hasExpiry is true and the seconds may be
+// <= 0 — distinct from a cookie with no Max-Age and no Expires, where
+// hasExpiry is false.
+func cookieLifetimeSeconds(c *http.Cookie) (int, bool) {
 	if c == nil {
-		return -1
+		return 0, false
 	}
 	if c.MaxAge != 0 {
-		return c.MaxAge
+		return c.MaxAge, true
 	}
 	if !c.Expires.IsZero() {
-		secs := int(time.Until(c.Expires).Seconds())
-		return secs
+		return int(time.Until(c.Expires).Seconds()), true
 	}
-	return -1
+	return 0, false
 }
 
 func tokenExpiryFindings(target string, cookie *http.Cookie, tokenValue string) []*finding.Finding {
 	if cookie == nil {
 		return nil
 	}
-	ttl := cookieLifetimeSeconds(cookie)
+	ttl, hasExpiry := cookieLifetimeSeconds(cookie)
 	jwt := DecodeJWT(tokenValue)
 	jwtExp := jwtExpClaim(jwt)
 	nowSec := time.Now().Unix()
@@ -170,7 +175,7 @@ func tokenExpiryFindings(target string, cookie *http.Cookie, tokenValue string) 
 
 	var out []*finding.Finding
 
-	if ttl < 0 {
+	if !hasExpiry {
 		f := base
 		f.Title = "Session cookie missing expiry"
 		f.Severity = severity.Medium
@@ -306,7 +311,7 @@ const randomUUIDStr = "00000000-0000-4000-8000-000000000000"
 
 func privilegeEscalationFindings(ctx context.Context, doer httpclient.Doer, target string, nonAdminJar http.CookieJar) []*finding.Finding {
 	if nonAdminJar == nil {
-		return []*finding.Finding{privescSkipFinding(target)}
+		return appendValid(nil, privescSkipFinding(target))
 	}
 
 	var out []*finding.Finding
@@ -370,8 +375,8 @@ func privilegeEscalationFindings(ctx context.Context, doer httpclient.Doer, targ
 	return out
 }
 
-func privescSkipFinding(target string) *finding.Finding {
-	return finding.MustNew(finding.Finding{
+func privescSkipFinding(target string) finding.Finding {
+	return finding.Finding{
 		Category: finding.CategoryAuth,
 		Endpoint: "/api/admin/users",
 		Title:    "Privilege-escalation tests skipped (no non-admin session)",
@@ -384,7 +389,7 @@ func privescSkipFinding(target string) *finding.Finding {
 			"Or seed Ship so the default non-admin user (alice.chen@ship.local) exists",
 		},
 		Recommendation: "Provide a non-admin session via --non-admin-login or seed a regular user so the privilege boundary can be tested.",
-	})
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -396,12 +401,12 @@ func privescSkipFinding(target string) *finding.Finding {
 // exit code reflects that the scan did not run what the operator asked
 // for. usedDefault notes whether the failure was against the built-in
 // seed creds (no --login given).
-func bootstrapFinding(target, reason string, usedDefault bool) *finding.Finding {
+func bootstrapFinding(target, reason string, usedDefault bool) finding.Finding {
 	credNote := "the supplied --login credentials"
 	if usedDefault {
 		credNote = "the built-in seed credentials (--login was not provided)"
 	}
-	return finding.MustNew(finding.Finding{
+	return finding.Finding{
 		Category: finding.CategoryAuth,
 		Title:    "Authenticated coverage lost: auth probe could not bootstrap a session",
 		Severity: severity.High,
@@ -415,7 +420,7 @@ func bootstrapFinding(target, reason string, usedDefault bool) *finding.Finding 
 			"Inspect the response body for the failure reason",
 		},
 		Recommendation: "Re-run with valid --login email:password, or seed the target (e.g. `pnpm db:seed`) so the configured user exists.",
-	})
+	}
 }
 
 // defaultCredsFinding fires when login succeeded but only because the
@@ -423,8 +428,8 @@ func bootstrapFinding(target, reason string, usedDefault bool) *finding.Finding 
 // operator can't mistake a seed-account scan for one against the account
 // they meant to test — a non-dev target that happens to have dev@ship.local
 // seeded would otherwise scan silently as the wrong principal.
-func defaultCredsFinding(target, email string) *finding.Finding {
-	return finding.MustNew(finding.Finding{
+func defaultCredsFinding(target, email string) finding.Finding {
+	return finding.Finding{
 		Category: finding.CategoryAuth,
 		Title:    "Scan authenticated with built-in seed credentials",
 		Severity: severity.High,
@@ -438,7 +443,7 @@ func defaultCredsFinding(target, email string) *finding.Finding {
 			"Observe login proceeds against built-in seed credentials",
 		},
 		Recommendation: "Pass --login email:password to scan as a specific account, or accept this finding if the seed user is the intended principal.",
-	})
+	}
 }
 
 func loginFailureReason(r LoginResult) string {

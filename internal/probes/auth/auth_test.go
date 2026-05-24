@@ -153,6 +153,16 @@ func TestTokenExpiryFindingsRespectsMaxAge(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Title, "missing expiry") {
 		t.Errorf("expected one missing-expiry finding; got %v", got)
 	}
+	// A delete signal (Max-Age<0) or an already-past Expires HAS an
+	// expiry attribute, so it must NOT be reported as "missing expiry".
+	del := &http.Cookie{Name: "session_id", Value: "x", MaxAge: -1}
+	if got := tokenExpiryFindings("http://t", del, "x"); len(got) != 0 {
+		t.Errorf("delete-cookie (Max-Age<0) should not be flagged; got %v", got)
+	}
+	past := &http.Cookie{Name: "session_id", Value: "x", Expires: time.Now().Add(-time.Hour)}
+	if got := tokenExpiryFindings("http://t", past, "x"); len(got) != 0 {
+		t.Errorf("past-Expires cookie should not be flagged as missing expiry; got %v", got)
+	}
 }
 
 func TestLoginFailureFlagsOK(t *testing.T) {

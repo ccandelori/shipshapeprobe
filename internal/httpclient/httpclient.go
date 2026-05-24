@@ -189,7 +189,6 @@ func (c *Client) Do(ctx context.Context, r Request) Response {
 		return out
 	}
 	defer func() { _ = resp.Body.Close() }()
-	out.Cookies = resp.Cookies()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -199,6 +198,9 @@ func (c *Client) Do(ctx context.Context, r Request) Response {
 		return out
 	}
 
+	// Set Cookies only on a fully successful response so callers can
+	// trust that a populated Cookies slice implies Err == nil.
+	out.Cookies = resp.Cookies()
 	out.Status = resp.StatusCode
 	out.Body = string(bodyBytes)
 	for k, vs := range resp.Header {
