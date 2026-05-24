@@ -100,17 +100,31 @@ func (s *Store) Save(rec Record) (Record, error) {
 		rec.Meta.ID = newID(rec.Meta.Timestamp)
 	}
 	rec.Meta.Summary = ComputeSummary(rec.Findings)
+	rec.Meta.Suppressed = countSuppressed(rec.Findings)
 	dir := filepath.Join(s.Dir, rec.Meta.ID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Record{}, fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	if err := writeJSON(filepath.Join(dir, "meta.json"), rec.Meta); err != nil {
-		return Record{}, err
-	}
+	// Write findings (the data) before meta (the index): a crash between
+	// the two then leaves orphaned data that List/Get ignore, rather than
+	// an index entry pointing at a missing findings file.
 	if err := writeJSON(filepath.Join(dir, "findings.json"), rec.Findings); err != nil {
 		return Record{}, err
 	}
+	if err := writeJSON(filepath.Join(dir, "meta.json"), rec.Meta); err != nil {
+		return Record{}, err
+	}
 	return rec, nil
+}
+
+func countSuppressed(findings []*finding.Finding) int {
+	n := 0
+	for _, f := range findings {
+		if f.Suppressed {
+			n++
+		}
+	}
+	return n
 }
 
 // List returns every record's Meta (no findings), sorted newest first.
@@ -240,7 +254,7 @@ func ComputeSummary(findings []*finding.Finding) Summary {
 		severity.High: 0, severity.Critical: 0,
 	}
 	for _, f := range findings {
-		if severity.IsValid(f.Severity) {
+		if !f.Suppressed && severity.IsValid(f.Severity) {
 			by[f.Severity]++
 		}
 	}
@@ -265,7 +279,7 @@ func ComputeSummary(findings []*finding.Finding) Summary {
 var idTimestampLayout = "20060102T150405Z"
 
 func newID(ts time.Time) string {
-	return ts.UTC().Format(idTimestampLayout) + "_" + randHex(2)
+	return ts.UTC().Format(idTimestampLayout) + "_" + randHex(4)
 }
 
 func shortOf(id string) string {

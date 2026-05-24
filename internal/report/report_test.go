@@ -36,6 +36,36 @@ func TestBuildJSONEmpty(t *testing.T) {
 	}
 }
 
+func TestBuildJSONExcludesSuppressedFromCounts(t *testing.T) {
+	supp := mkFinding(t, finding.Finding{
+		Category: finding.CategoryAuth, Title: "s", Severity: severity.Critical, Description: "d",
+	})
+	supp.Suppressed = true
+	live := mkFinding(t, finding.Finding{
+		Category: finding.CategoryAuth, Title: "l", Severity: severity.Medium, Description: "d",
+	})
+	r := BuildJSON([]*finding.Finding{supp, live})
+
+	if r.FindingsCount != 2 {
+		t.Errorf("FindingsCount = %d; want 2 (array keeps suppressed)", r.FindingsCount)
+	}
+	if r.MaxSeverity != "medium" {
+		t.Errorf("MaxSeverity = %v; suppressed critical must not drive it", r.MaxSeverity)
+	}
+	if r.ExitCode != severity.ExitCode(severity.Medium) {
+		t.Errorf("ExitCode = %d; should reflect active findings only", r.ExitCode)
+	}
+	if r.SeveritySummary.Critical != 0 {
+		t.Errorf("severity-summary critical = %d; suppressed must not count", r.SeveritySummary.Critical)
+	}
+	if r.SeveritySummary.Medium != 1 {
+		t.Errorf("severity-summary medium = %d; want 1", r.SeveritySummary.Medium)
+	}
+	if len(r.Findings) != 2 {
+		t.Errorf("Findings array = %d; should still carry suppressed entries", len(r.Findings))
+	}
+}
+
 func TestBuildJSONFieldNamesMatchSchema(t *testing.T) {
 	findings := []*finding.Finding{
 		mkFinding(t, finding.Finding{

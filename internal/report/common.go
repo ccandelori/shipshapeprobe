@@ -89,6 +89,21 @@ func FindingsByCategory(findings []*finding.Finding, cat finding.Category) []*fi
 	return out
 }
 
+// ActiveFindings returns the findings that are not suppressed. The
+// report counts / max-severity / exit-code are computed from these so
+// they agree with the process exit code; the full set (including
+// suppressed) is still emitted in the Findings array with the
+// `suppressed` flag set.
+func ActiveFindings(findings []*finding.Finding) []*finding.Finding {
+	out := make([]*finding.Finding, 0, len(findings))
+	for _, f := range findings {
+		if !f.Suppressed {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // SeverityLevels extracts the severity of each finding into a slice
 // (preserves order and duplicates). Helper for severity.Max calls.
 func SeverityLevels(findings []*finding.Finding) []severity.Level {

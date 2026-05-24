@@ -116,7 +116,7 @@ func TestResolveLatest(t *testing.T) {
 func TestResolveShortPrefix(t *testing.T) {
 	s, _ := New(t.TempDir() + "/h")
 	saved, _ := s.Save(Record{Meta: Meta{Timestamp: time.Now().UTC()}})
-	short := saved.Meta.ID[len(saved.Meta.ID)-4:] // last 4 hex
+	short := saved.Short() // the random hex suffix after the timestamp
 	m, err := s.Resolve(short[:2])
 	if err != nil {
 		t.Fatalf("Resolve by prefix: %v", err)
@@ -172,6 +172,30 @@ func TestSummaryRespectsSuppression(t *testing.T) {
 	}
 	if sum.ExitCode != 1 {
 		t.Errorf("ExitCode = %d; want 1", sum.ExitCode)
+	}
+	if sum.BySeverity[severity.Critical] != 0 {
+		t.Errorf("BySeverity[critical] = %d; suppressed critical must not be counted", sum.BySeverity[severity.Critical])
+	}
+	if sum.BySeverity[severity.Low] != 1 {
+		t.Errorf("BySeverity[low] = %d; want 1", sum.BySeverity[severity.Low])
+	}
+}
+
+func TestSaveRecordsSuppressedCount(t *testing.T) {
+	s, _ := New(t.TempDir() + "/h")
+	supp := mkFinding(t, finding.Finding{
+		Category: finding.CategoryAuth, Title: "s", Severity: severity.High, Description: "d",
+	})
+	supp.Suppressed = true
+	live := mkFinding(t, finding.Finding{
+		Category: finding.CategoryAuth, Title: "l", Severity: severity.Low, Description: "d",
+	})
+	rec, err := s.Save(Record{Findings: []*finding.Finding{supp, live}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Meta.Suppressed != 1 {
+		t.Errorf("Meta.Suppressed = %d; want 1", rec.Meta.Suppressed)
 	}
 }
 

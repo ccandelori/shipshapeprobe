@@ -186,12 +186,16 @@ func runScan(cmd *cobra.Command, args []string) error {
 		findings = res.Findings
 	}
 
-	// Apply suppression baseline (unless --no-suppress).
+	// Apply suppression baseline (unless --no-suppress). Load returns an
+	// empty baseline (no error) when the file is absent; a real error
+	// means the file exists but is unreadable/malformed, which must fail
+	// loudly rather than silently scanning with suppression disabled.
 	if !scanFlagNoSuppress {
 		base, err := suppress.Load(flagBaseline)
 		if err != nil {
-			logger.Warn("baseline.load_failed", "path", flagBaseline, "err", err.Error())
-		} else if base != nil {
+			return fmt.Errorf("load suppression baseline %s: %w", flagBaseline, err)
+		}
+		if base != nil {
 			n := suppress.Apply(base, findings)
 			if n > 0 {
 				logger.Info("baseline.applied", "suppressed", n)
@@ -199,16 +203,15 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Write findings.{json,md} now that suppression has been applied.
-	// TUI mode wrote its own reports (no suppression there yet);
-	// headless mode skipped them in the runner above.
-	if !tuiMode {
-		if _, err := report.WriteJSON(cfg.Out, findings); err != nil {
-			return fmt.Errorf("write json report: %w", err)
-		}
-		if _, err := report.WriteMarkdown(cfg.Out, findings); err != nil {
-			return fmt.Errorf("write markdown report: %w", err)
-		}
+	// Write findings.{json,md} now that suppression has been applied so
+	// the on-disk reports reflect the suppressed state. Done for both
+	// modes: headless skipped the runner's write, and the TUI's own
+	// eager write happened before suppression, so overwrite it here.
+	if _, err := report.WriteJSON(cfg.Out, findings); err != nil {
+		return fmt.Errorf("write json report: %w", err)
+	}
+	if _, err := report.WriteMarkdown(cfg.Out, findings); err != nil {
+		return fmt.Errorf("write markdown report: %w", err)
 	}
 
 	// Persist to history.

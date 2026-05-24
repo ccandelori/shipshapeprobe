@@ -26,18 +26,22 @@ type JSONReport struct {
 // BuildJSON assembles the report envelope from a slice of findings.
 // Pure: no I/O, no clock side effects beyond the timestamp.
 func BuildJSON(findings []*finding.Finding) JSONReport {
-	max := severity.Max(SeverityLevels(findings))
+	if findings == nil {
+		findings = []*finding.Finding{}
+	}
+	// Counts / max / exit reflect active (non-suppressed) findings so the
+	// envelope agrees with the process exit code; the Findings array
+	// still carries everything, suppressed flag included.
+	active := ActiveFindings(findings)
+	max := severity.Max(SeverityLevels(active))
 	var maxOut any
 	if max != severity.None {
 		maxOut = string(max)
 	}
-	if findings == nil {
-		findings = []*finding.Finding{}
-	}
 	return JSONReport{
 		GeneratedAt:     time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		FindingsCount:   len(findings),
-		SeveritySummary: SummariseSeverities(findings),
+		SeveritySummary: SummariseSeverities(active),
 		MaxSeverity:     maxOut,
 		ExitCode:        severity.ExitCode(max),
 		Findings:        findings,

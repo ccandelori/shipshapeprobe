@@ -61,7 +61,7 @@ func WriteMarkdown(outDir string, findings []*finding.Finding) (string, error) {
 }
 
 func renderSeverityTable(findings []*finding.Finding) string {
-	s := SummariseSeverities(findings)
+	s := SummariseSeverities(ActiveFindings(findings))
 	rows := []struct {
 		label string
 		count int
