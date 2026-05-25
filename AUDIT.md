@@ -35,14 +35,18 @@ Populated from the **post-fix** probe run
 (`post-fix/findings.json`, taken after both Ship-side remediations
 landed and after this cycle's probe-coverage expansion).
 
-Severity totals across the run: **CRITICAL 7, HIGH 29, MEDIUM 33,
-LOW 1, INFO 1 — 71 findings total.**
+Severity totals from the pre-Fix-03 full run: **CRITICAL 7, HIGH 29,
+MEDIUM 33, LOW 1, INFO 1 — 71 findings total.** Of the 7 criticals, 5 were
+the WebSocket findings now closed by Fix 03 (they drop to 2 × MEDIUM +
+3 × INFO); the remaining 2 criticals are the transitive `protobufjs` /
+`fast-xml-parser` deps. The WebSocket row below reflects the post-Fix-03
+state; a full re-run will redistribute the totals accordingly.
 
 | Metric                                  | Result                                                                                                       |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Security probe tool                     | **Runnable: Yes** — `./run.sh` runs the probes against an already-running Ship; `./run-all.sh` is the one-command wrapper that boots Ship's local Docker stack (postgres + api), waits for `/health`, runs the probes, then tears the stack down (volumes preserved). Both produce the same JSON + Markdown reports under `reports/`. |
 | Auth / session vulnerabilities          | **0.** Token entropy, JWT/none, cookie expiry, unauth-route enumeration, and privilege escalation (non-admin → `/api/admin/users`) all pass cleanly. The earlier CRITICAL "Admin route accessible to non-admin session" was a probe self-test against the super-admin jar; the non-admin fixture closes it. |
-| WebSocket validation failures           | **5 × CRITICAL** against `ws://localhost:3000/collaboration/wiki:<discovered-id>`: malformed-frame abnormal close, server crash during oversized-frame progression, abnormal close on unexpected message types, plus health-degraded outcomes after the dedicated connection burst and message burst. The probe-side hardcoded UUID is gone (Notes §3); the bursts reach the real upgrade and the post-burst `/health` check confirms the server stops responding. |
+| WebSocket validation failures           | **0 CRITICAL after Fix 03** (was 5 × CRITICAL). The pre-fix run found malformed-frame abnormal close, server crash during oversized-frame progression, abnormal close on unexpected message types, and health-degraded outcomes after the connection burst and message burst — all one root cause: an unhandled exception in the message path killed the process. Fix 03 (try/catch + policy closes + WS `'error'` listeners) closes all five. The patched server now survives the full frame + burst suite (`/health` stays up); the post-fix run reports **2 × MEDIUM** (oversized frame accepted without explicit rejection; per-connection message rate not explicitly bounded) + 3 × INFO, with the connection burst now observing throttling. See `fixes/fix-03/`. The two MEDIUMs are tracked, not clamped (tightening risks rejecting legitimate large syncs / bursty clients). |
 | Input sanitization failures             | **0** across the expanded 15-surface matrix: `/api/documents` POST for all six `document_type`s in `createDocumentSchema` (wiki, issue, program, project, sprint, person) on `:title`, plus the wiki CREATE TipTap `content.text` leaf, the legacy `/api/issues` POST on `:title`, plus PATCH coverage across `/api/documents/:id` (wiki title), `/api/documents/:id/content` (TipTap text), `/api/documents/:id` for sprint `hypothesis` / sprint `plan` / project `design_review_notes` / issue `rejection_reason` (the four `updateDocumentSchema` convenience strings folded into `properties` JSONB), and `/api/issues/:id` (title). Each row runs the 5-payload stored-XSS set and the 10 KB → 100 KB → 1 MB length progression on its targeted field. |
 | High / Critical CVEs in dependencies    | **31** total (2 critical + 29 high) per `pnpm audit`. Per-package list in `post-fix/findings.md`. Both criticals are the same package (`protobufjs`) reached via different paths; only 1 was a direct dependency (`express-rate-limit`, closed by Fix 02), the rest are transitive. |
 | CORS / CSP misconfiguration             | Yes (low/info) — Permissions-Policy header missing (LOW); CSP present but lacks a `report-uri` / `report-to` directive (INFO). CORS is clean — `/api/health` does not reflect `Origin: attacker.example`. |
@@ -56,9 +60,9 @@ is in `post-fix/findings.md` and machine-readable in `post-fix/findings.json`.
 ## Improvements Delivered
 
 The improvement target was "fix at least 2 verified vulnerabilities with
-before/after proof." We delivered both fixes on a Ship feature branch
+before/after proof." We delivered **three**, on a Ship feature branch
 `security/shipshape-fixes-2026-05`. Probe re-run confirms each finding is
-gone.
+gone — Fix 03 takes the WebSocket category from 5 × CRITICAL to 0.
 
 ### Fix 01 — Verbose Error Leakage (medium)
 
@@ -88,6 +92,25 @@ gone.
   package.json line) vs. `fixes/fix-02/repro-after.txt` (`pnpm audit`
   emits zero `express-rate-limit` advisories, resolved version 8.5.2).
 - **Diff:** `fixes/fix-02/fix.diff`.
+
+### Fix 03 — WebSocket Message-Handler Crash (5 × critical)
+
+- **Vulnerability:** the collaboration WebSocket processed every inbound
+  frame with no error boundary and registered no `'error'` listener. A
+  malformed frame threw out of the `'message'` listener, and an oversized
+  frame emitted an unhandled `'error'` event — both crashed the Node
+  process, taking down real-time editing for every connected user. This
+  one root cause produced all five WebSocket criticals (3 frame + 2 burst).
+- **Fix:** in `api/src/collaboration/index.ts`, wrapped `handleMessage`
+  decode + dispatch in try/catch (malformed → close `1002`, unexpected
+  type → close `1003`), and added `'error'` listeners to both WS
+  connections, both `WebSocketServer` instances, and the upgrade socket.
+- **Proof:** `fixes/fix-03/repro-before.txt` (5 × CRITICAL) vs.
+  `fixes/fix-03/repro-after.txt` (authenticated WS probe: 0 critical,
+  server survives the full frame + burst suite). Vitest regression at
+  `api/src/collaboration/__tests__/ws-message-hardening.test.ts` (4 cases);
+  full api suite green at 501.
+- **Diff:** `fixes/fix-03/fix.diff`.
 
 ## Per-Surface Summary
 

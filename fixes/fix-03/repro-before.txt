@@ -1,0 +1,25 @@
+Fix 03 — WebSocket message-handler crash / abnormal close (BEFORE)
+==================================================================
+
+Source of record: AUDIT.md "WebSocket Validation" section, captured by an
+authenticated WS probe against the unpatched Ship collaboration server
+(ws://localhost:3000/collaboration/wiki:<discovered-id>).
+
+Severity totals for the WebSocket category: 5 x CRITICAL.
+
+Frame validation (3 x CRITICAL):
+  - Malformed frame  -> abnormal close 1006 (no policy-violation close).
+  - Oversized frame  -> SERVER CRASH; post-test GET /health returns nil.
+  - Unexpected type  -> abnormal close 1006.
+
+Rate limiting / burst (2 x CRITICAL):
+  - Connection burst -> server health degraded; post-test /health nil.
+  - Message burst    -> server health degraded; post-test /health nil.
+
+Root cause: the 'message' listener called handleMessage() with no try/catch,
+and neither WebSocket connection had an 'error' listener. A malformed frame
+threw synchronously out of the listener, and a frame exceeding maxPayload
+emitted an unhandled 'error' event -- both became uncaught exceptions that
+killed the Node process. That single crash explains all five findings: the
+three frame findings (crash or abnormal 1006 close) and the two burst
+findings (process dies mid-burst, so /health returns nil afterward).

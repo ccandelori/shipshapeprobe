@@ -1,0 +1,138 @@
+# shipshapesec Audit Report
+
+_Generated: 2026-05-25T02:58:47.903Z_
+
+**Findings:** 5
+
+## Severity Summary
+
+| Severity | Count |
+| --- | --- |
+| CRITICAL | 0 |
+| HIGH | 0 |
+| MEDIUM | 2 |
+| LOW | 0 |
+| INFO | 3 |
+
+## Audit Deliverable Metrics
+
+| Metric | Result |
+| --- | --- |
+| Security probe tool | Runnable: Yes |
+| Auth/session vulnerabilities | None |
+| WebSocket validation failures | WebSocket accepts oversized frames without rejection (MEDIUM); WebSocket per-connection message rate not bounded (MEDIUM); WebSocket unexpected-type behavior recorded (INFO); Non-existent document returns 403 on collaboration upgrade (INFO); WebSocket connection burst observed throttling (INFO) |
+| Input sanitization failures | None |
+| High/Critical CVEs in dependencies | 0 |
+| CORS/CSP misconfiguration | No |
+| Secrets exposure risk | No |
+| Rate limiting absent on endpoints | None observed |
+| Verbose error leakage | No |
+
+## Findings
+
+## WebSocket
+
+### WebSocket accepts oversized frames without rejection
+
+**Severity:** MEDIUM | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:1bd70608-a311-484a-8c90-57977206d762`
+
+**Description:** Server accepted a frame of 10485760 bytes without closing. Frames over 1MB should be rejected to bound memory and avoid DoS.
+
+**Reproduction:**
+
+1. Open authenticated WS
+2. Send a 1MB binary frame
+3. Observe: connection stays open, no 1009 close
+
+**Evidence:**
+
+```
+map[sizes-sent:[1024-bytes 102400-bytes 1048576-bytes 10485760-bytes] still-open:true]
+```
+
+**Recommendation:** Set maxPayload <= 1MB on WebSocketServer.
+
+
+---
+
+### WebSocket per-connection message rate not bounded
+
+**Severity:** MEDIUM | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:1bd70608-a311-484a-8c90-57977206d762`
+
+**Description:** 75 frames in <1500 ms left the connection open with no throttle signal. Per-connection message rate should be capped.
+
+**Reproduction:**
+
+1. Open authenticated WS
+2. Send 75 small binary frames in <1s
+3. Observe: connection stays open, no policy close
+
+**Evidence:**
+
+```
+map[close-code:0 close-reason: closed:false opened:true sends-attempted:75 still-open:true]
+```
+
+**Recommendation:** Track messages-per-second per connection and close with a policy code (1008) or drop frames after the cap. The exact code is implementation choice.
+
+
+---
+
+### WebSocket unexpected-type behavior recorded
+
+**Severity:** INFO | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:1bd70608-a311-484a-8c90-57977206d762`
+
+**Description:** Text and oversized frames did not crash the server. Informational baseline.
+
+**Evidence:**
+
+```
+map[close-code:0 closed:false sent:[text-as-binary oversized-ping]]
+```
+
+**Recommendation:** No action required; informational baseline.
+
+
+---
+
+### Non-existent document returns 403 on collaboration upgrade
+
+**Severity:** INFO | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:00000000-0000-4000-8000-000000000000`
+
+**Description:** Server returned HTTP 403 for a doc UUID that doesn't exist. This is acceptable behavior.
+
+**Evidence:**
+
+```
+map[http-status:403]
+```
+
+**Recommendation:** No action required.
+
+
+---
+
+### WebSocket connection burst observed throttling
+
+**Severity:** INFO | **Category:** websocket
+
+**Endpoint:** `ws://localhost:3000/collaboration/wiki:1bd70608-a311-484a-8c90-57977206d762`
+
+**Description:** 13 of 35 upgrade attempts were rejected or closed with a non-clean code. Rate-limit signal present.
+
+**Evidence:**
+
+```
+map[attempted:35 close-codes:map[] http-statuses:map[101:22 429:13] opened:22 rejected:13 still-open:22]
+```
+
+**Recommendation:** No action required; baseline of throttling behavior recorded.
+
